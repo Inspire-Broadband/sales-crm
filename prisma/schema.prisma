@@ -1,0 +1,173 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Feature {
+  DASHBOARD
+  LEADS
+  FOLLOWUP
+  CUSTOMERS
+  TEAM
+  REPORT
+  SEARCH
+  EXPORT_IMPORT
+  ADMIN_USERS
+  ROLE_MANAGEMENT
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum LeadSource {
+  FACEBOOK
+  REFERRAL
+  WALK_IN
+  PHONE_CALL
+  WEBSITE
+  VISIT
+  SALES_BOOTH
+  OTHER
+}
+
+enum ConnectionType {
+  CORPORATE
+  HOME
+}
+
+enum ConnectionStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+model Role {
+  id          String       @id @default(cuid())
+  name        String       @unique
+  permissions Permission[]
+  users       User[]
+  createdAt   DateTime     @default(now())
+}
+
+model Permission {
+  id      String  @id @default(cuid())
+  roleId  String
+  role    Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  feature Feature
+  view    Boolean @default(false)
+  read    Boolean @default(false)
+  write   Boolean @default(false)
+  delete  Boolean @default(false)
+  @@unique([roleId, feature])
+}
+
+model User {
+  id                  String       @id @default(cuid())
+  name                String
+  username            String       @unique
+  passwordHash        String
+  roleId              String
+  role                Role         @relation(fields: [roleId], references: [id])
+  linkedSalesPersonId String?
+  linkedSalesPerson   SalesPerson? @relation(fields: [linkedSalesPersonId], references: [id])
+  mustChangePassword  Boolean      @default(false)
+  createdAt           DateTime     @default(now())
+}
+
+model SalesPerson {
+  id        String        @id @default(cuid())
+  name      String
+  phone     String?
+  targets   SalesTarget[]
+  leads     Lead[]
+  customers Customer[]
+  users     User[]
+  createdAt DateTime      @default(now())
+}
+
+model SalesTarget {
+  id            String      @id @default(cuid())
+  salesPersonId String
+  salesPerson   SalesPerson @relation(fields: [salesPersonId], references: [id], onDelete: Cascade)
+  month         String      // "YYYY-MM"
+  targetAmount  Int
+  @@unique([salesPersonId, month])
+}
+
+model Lead {
+  id              String           @id @default(cuid())
+  name            String
+  phone           String           @unique
+  area            String?
+  package         String?
+  source          LeadSource
+  boothLocation   String?
+  connectionType  ConnectionType   @default(HOME)
+  salesPersonId   String?
+  salesPerson     SalesPerson?     @relation(fields: [salesPersonId], references: [id])
+  status          LeadStatus       @default(NEW)
+  followUpDate    DateTime?        @db.Date
+  calledOn        DateTime?        @db.Date
+  value           Int              @default(0)
+  entryDate       DateTime         @db.Date
+  notes           String?
+  followUpHistory FollowUpEvent[]
+  customer        Customer?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  @@index([salesPersonId, entryDate])
+  @@index([status])
+}
+
+model FollowUpEvent {
+  id     String   @id @default(cuid())
+  leadId String
+  lead   Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  date   DateTime @db.Date
+  setOn  DateTime @db.Date
+  note   String?
+}
+
+model Customer {
+  id              String           @id @default(cuid())
+  name            String
+  phone           String
+  area            String?
+  package         String?
+  connectionType  ConnectionType   @default(HOME)
+  bill            Int              @default(0)
+  salesPersonId   String?
+  salesPerson     SalesPerson?     @relation(fields: [salesPersonId], references: [id])
+  joinDate        DateTime         @db.Date
+  connStatus      ConnectionStatus @default(ACTIVE)
+  notes           String?
+  sourceLeadId    String?          @unique
+  sourceLead      Lead?            @relation(fields: [sourceLeadId], references: [id])
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+  @@index([salesPersonId, joinDate])
+  @@index([phone])
+}
+
+model Area {
+  id   String @id @default(cuid())
+  name String @unique
+}
+
+model BoothLocation {
+  id   String @id @default(cuid())
+  name String @unique
+}

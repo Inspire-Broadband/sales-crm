@@ -46,7 +46,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# prisma-generated client output, when configured outside node_modules
-# (see prisma/schema.prisma `generator client { output = ... }` once Task 2 adds it)
+# prisma-generated client output (see prisma/schema.prisma `generator client
+# { output = ... }`)
 /src/generated/prisma
 /prisma/generated
