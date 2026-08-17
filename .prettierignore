@@ -1,0 +1,9 @@
+node_modules
+.next
+out
+build
+package-lock.json
+
+# not part of the app source tree
+reference
+.superpowers

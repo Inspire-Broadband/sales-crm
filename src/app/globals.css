@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens lifted from reference/inspire-broadband-crm.html (the
+ * original prototype's `:root` CSS variables). Defining them inside a
+ * Tailwind v4 `@theme` block makes them available as first-class Tailwind
+ * color utilities (bg-ink, text-signal, border-line, ...) everywhere in the
+ * app — components should reference these names, never raw hex values.
+ */
+@theme {
+  --color-ink: #12213b;
+  --color-ink-soft: #33456a;
+  --color-paper: #faf8f2;
+  --color-card: #ffffff;
+  --color-line: #e4dfd2;
+
+  --color-signal: #0e8e92;
+  --color-signal-dark: #0a6669;
+  --color-signal-tint: #e1f3f1;
+
+  --color-amber: #de9a34;
+  --color-amber-tint: #fbeedc;
+
+  --color-coral: #d95b44;
+  --color-coral-tint: #fbe7e2;
+
+  --color-green: #2e8b57;
+  --color-green-tint: #e4f3e9;
+
+  --color-muted: #6d7690;
+
+  /* Prototype's shared corner radius; overrides the bare `rounded` utility
+     below (Tailwind v4 no longer keys the unsuffixed utility off the theme
+     scale, so it needs an explicit @utility override). */
+  --radius: 12px;
+}
+
+@utility rounded {
+  border-radius: var(--radius);
+}
+
+:root {
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), "Inter", "Noto Sans Bengali", sans-serif;
+}
