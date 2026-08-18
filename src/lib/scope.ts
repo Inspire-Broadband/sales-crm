@@ -40,6 +40,77 @@ export interface UserContext {
 }
 
 /**
+ * The subset of a NextAuth `Session` `getCurrentUserContext` actually reads
+ * — just enough to look up the `User` row. Kept intentionally narrow (not
+ * `import type { Session } from "next-auth"`) so a test can hand in a
+ * plain object instead of a real NextAuth session.
+ */
+export type CurrentSession = { user: { userId: string } } | null | undefined;
+
+/** Injectable "get the current session" dependency. Defaults to `auth()`. */
+export type SessionGetter = () => Promise<CurrentSession>;
+
+/** The exact row shape `getCurrentUserContext` needs back from the `User` lookup. */
+export interface UserContextRow {
+  id: string;
+  linkedSalesPersonId: string | null;
+  role: {
+    id: string;
+    name: string;
+    permissions: UserContextPermission[];
+  };
+}
+
+/**
+ * The subset of the Prisma client `getCurrentUserContext` needs, so tests
+ * can pass a stub instead of a real database connection — same pattern as
+ * `CredentialsUserLookup` in `src/lib/auth/credentials.ts`. The `select`
+ * (role + full permission matrix) is baked into `defaultUserLookup` below
+ * rather than exposed here, so the interface only has to describe the
+ * lookup key and the resulting row shape.
+ */
+export interface UserContextUserLookup {
+  user: {
+    findUnique: (args: { where: { id: string } }) => Promise<UserContextRow | null>;
+  };
+}
+
+/** Real session getter: adapts NextAuth's `auth()` down to `CurrentSession`. */
+const defaultSessionGetter: SessionGetter = async () => {
+  const session = await auth();
+  return session?.user ? { user: { userId: session.user.userId } } : null;
+};
+
+/** Real user lookup: the actual Postgres query via the shared Prisma client. */
+const defaultUserLookup: UserContextUserLookup = {
+  user: {
+    findUnique: ({ where }) =>
+      prisma.user.findUnique({
+        where,
+        select: {
+          id: true,
+          linkedSalesPersonId: true,
+          role: {
+            select: {
+              id: true,
+              name: true,
+              permissions: {
+                select: {
+                  feature: true,
+                  view: true,
+                  read: true,
+                  write: true,
+                  delete: true,
+                },
+              },
+            },
+          },
+        },
+      }),
+  },
+};
+
+/**
  * Reads the current NextAuth session, then loads the full `User` (role +
  * permission matrix + linkedSalesPersonId) fresh from Postgres.
  *
@@ -66,46 +137,40 @@ export interface UserContext {
  * Handler at `src/app/api/auth/[...nextauth]/route.ts`, is implemented).
  * Each incoming request gets its own fresh memoization scope, so there's no
  * risk of one user's context leaking into another request.
+ *
+ * `sessionGetter`/`userLookup` are optional dependency-injection seams for
+ * tests (same pattern as `verifyCredentials`'s `db` parameter in
+ * `src/lib/auth/credentials.ts`) — every production call site calls
+ * `getCurrentUserContext()` with no arguments and gets the real
+ * `auth()`/Prisma-backed behavior. Passing explicit fakes in a test also
+ * sidesteps any risk of `cache()` memoizing across unrelated test cases,
+ * since each distinct fake is a different cache key.
  */
-export const getCurrentUserContext = cache(async (): Promise<UserContext | null> => {
-  const session = await auth();
-  if (!session?.user) {
-    return null;
-  }
+export const getCurrentUserContext = cache(
+  async (
+    sessionGetter: SessionGetter = defaultSessionGetter,
+    userLookup: UserContextUserLookup = defaultUserLookup,
+  ): Promise<UserContext | null> => {
+    const session = await sessionGetter();
+    if (!session?.user) {
+      return null;
+    }
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.user.userId },
-    select: {
-      id: true,
-      linkedSalesPersonId: true,
-      role: {
-        select: {
-          id: true,
-          name: true,
-          permissions: {
-            select: {
-              feature: true,
-              view: true,
-              read: true,
-              write: true,
-              delete: true,
-            },
-          },
-        },
-      },
-    },
-  });
+    const user = await userLookup.user.findUnique({
+      where: { id: session.user.userId },
+    });
 
-  if (!user) {
-    return null;
-  }
+    if (!user) {
+      return null;
+    }
 
-  return {
-    userId: user.id,
-    linkedSalesPersonId: user.linkedSalesPersonId,
-    role: user.role,
-  };
-});
+    return {
+      userId: user.id,
+      linkedSalesPersonId: user.linkedSalesPersonId,
+      role: user.role,
+    };
+  },
+);
 
 /**
  * The Prisma `where`-clause fragment for row-level scoping by sales person.
