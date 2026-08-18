@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { Feature } from "@/generated/prisma/enums";
 import type { UserContext } from "@/lib/scope";
 
@@ -52,5 +53,38 @@ export function requirePermission(
 ): void {
   if (!hasPermission(ctx, feature, action)) {
     throw new ForbiddenError(feature, action);
+  }
+}
+
+/**
+ * Page-level guard for Server Components (Task 10's retrofit): the same
+ * check as `requirePermission`, but redirects to `/forbidden` instead of
+ * letting `ForbiddenError` propagate uncaught into the nearest error
+ * boundary. Every protected page in this app already redirects explicitly
+ * on an auth failure (`if (!ctx) redirect("/login")`), so this mirrors that
+ * existing convention rather than relying on Next's error-boundary
+ * serialization, which — per Next's docs — only preserves the thrown
+ * error's `message` in development; in production a Server Component error
+ * is replaced with a generic message before it reaches the client, which
+ * would make a `ForbiddenError` indistinguishable from any other crash if
+ * the UI tried to detect it that way.
+ *
+ * Not used inside Server Actions — those return a typed `FormState` error
+ * instead (see e.g. `src/app/(protected)/leads/actions.ts`), matching the
+ * `SCOPE_ERROR_STATE` pattern Task 8 already established for a different
+ * kind of write-side rejection.
+ */
+export function requirePermissionOrRedirect(
+  ctx: UserContext,
+  feature: Feature,
+  action: PermissionAction,
+): void {
+  try {
+    requirePermission(ctx, feature, action);
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      redirect("/forbidden");
+    }
+    throw error;
   }
 }
