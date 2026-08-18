@@ -158,6 +158,7 @@ model Customer {
   sourceLead      Lead?            @relation(fields: [sourceLeadId], references: [id])
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
+  @@unique([name, phone])
   @@index([salesPersonId, joinDate])
   @@index([phone])
 }
