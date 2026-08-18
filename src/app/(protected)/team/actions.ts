@@ -1,5 +1,7 @@
 "use server";
 
+import { Feature } from "@/generated/prisma/enums";
+import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { canManageSalesPeople } from "@/lib/team/queries";
 import { getCurrentUserContext } from "@/lib/scope";
@@ -61,6 +63,13 @@ export async function createSalesPerson(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.TEAM, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return SCOPE_ERROR_STATE;
+    throw error;
+  }
+
   if (!canManageSalesPeople(ctx)) {
     return SCOPE_ERROR_STATE;
   }
@@ -117,6 +126,13 @@ export async function updateSalesPerson(
 ): Promise<SalesPersonFormState> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.TEAM, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return SCOPE_ERROR_STATE;
+    throw error;
+  }
 
   if (!canManageSalesPeople(ctx)) {
     return SCOPE_ERROR_STATE;
@@ -190,6 +206,13 @@ export async function upsertSalesTarget(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.TEAM, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return { ok: false };
+    throw error;
+  }
+
   if (!canManageSalesPeople(ctx)) {
     return { ok: false };
   }
@@ -236,6 +259,13 @@ export async function upsertSalesTarget(
 export async function deleteSalesPerson(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.TEAM, "delete");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/team");
+    throw error;
+  }
 
   if (!canManageSalesPeople(ctx)) {
     redirect("/team");

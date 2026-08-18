@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { todayAsDateInputValue } from "@/lib/format";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople } from "@/lib/team/queries";
 import { createSalesPerson } from "../actions";
@@ -13,6 +15,7 @@ function currentMonthValue(): string {
 export default async function NewSalesPersonPage() {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.TEAM, "view");
 
   // Creating a new roster entry is Admin/Manager only (see actions.ts's
   // createSalesPerson doc comment) — a linked Sales Agent landing on this

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { computeSpMetrics } from "@/lib/reporting/achievement";
 import { formatMoney, todayAsDateInputValue } from "@/lib/format";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople, listScopedSalesPeople } from "@/lib/team/queries";
@@ -21,6 +23,7 @@ export default async function TeamPage({
 }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.TEAM, "view");
 
   const { month: monthParam } = await searchParams;
   const month = monthParam && MONTH_REGEX.test(monthParam) ? monthParam : currentMonthValue();

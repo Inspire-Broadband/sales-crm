@@ -1,5 +1,7 @@
 import { notFound, redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { todayAsDateInputValue } from "@/lib/format";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople, getScopedSalesPersonById } from "@/lib/team/queries";
 import { updateSalesPerson } from "../../actions";
@@ -13,6 +15,7 @@ function currentMonthValue(): string {
 export default async function EditSalesPersonPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.TEAM, "view");
 
   // Editing (own record or otherwise) is Admin/Manager-only — see
   // updateSalesPerson's doc comment (`../../actions.ts`) and
