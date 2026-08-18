@@ -10,7 +10,7 @@ import {
   LEAD_STATUS_LABELS,
   LEAD_STATUS_ORDER,
 } from "@/lib/leads/constants";
-import { toDateInputValue } from "@/lib/format";
+import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
 import { INITIAL_LEAD_FORM_STATE, type LeadFormState } from "./lead-form-state";
 import { usePhoneDuplicateCheck } from "./use-phone-duplicate-check";
 
@@ -62,7 +62,7 @@ export function LeadForm({ lead, salesPeople, action, submitLabel }: LeadFormPro
           id="entryDate"
           name="entryDate"
           type="date"
-          defaultValue={toDateInputValue(lead?.entryDate ?? new Date())}
+          defaultValue={lead ? toDateInputValue(lead.entryDate) : todayAsDateInputValue()}
           required
           className={inputClass}
         />
