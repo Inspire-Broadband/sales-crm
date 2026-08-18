@@ -1,0 +1,180 @@
+import { Prisma } from "@/generated/prisma/client";
+import { Feature } from "@/generated/prisma/enums";
+import { prisma } from "@/lib/prisma";
+import type { RolePermissionsValues } from "@/lib/validation/role";
+import { ALL_FEATURES } from "../../../prisma/seed-data";
+
+export interface PermissionFlags {
+  view: boolean;
+  read: boolean;
+  write: boolean;
+  delete: boolean;
+}
+
+export interface RoleWithPermissions {
+  id: string;
+  name: string;
+  createdAt: Date;
+  permissions: (PermissionFlags & { feature: Feature })[];
+}
+
+export type RoleMutationResult =
+  | { ok: true; role: { id: string; name: string } }
+  | { ok: false; error: string };
+
+export type RoleDeleteResult = { ok: true } | { ok: false; error: string };
+
+const DUPLICATE_ROLE_NAME_MESSAGE = "এই নামে আগে থেকেই একটি Role আছে।";
+const LAST_ROLE_MESSAGE = "সবশেষ Role মুছে ফেলা যাবে না — সবসময় অন্তত একটি Role থাকতে হবে।";
+const ROLE_STILL_ASSIGNED_MESSAGE =
+  "এই Role এখনও কোনো User-কে assign করা আছে — মুছে ফেলার আগে তাদের অন্য Role-এ সরান।";
+
+function isUniqueNameViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+function isForeignKeyViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003";
+}
+
+/**
+ * All ten `Feature`s, each with every flag `false` — the "+ নতুন Role"
+ * default (Task 10's brief: "creates a new role with all permissions off
+ * by default"). Pure and DB-free so it's directly unit-testable without a
+ * live Postgres connection, unlike `createRoleWithAllOff` below which
+ * actually writes the rows.
+ */
+export function buildAllOffPermissionRows(): (PermissionFlags & { feature: Feature })[] {
+  return ALL_FEATURES.map((feature) => ({
+    feature,
+    view: false,
+    read: false,
+    write: false,
+    delete: false,
+  }));
+}
+
+/**
+ * Is it safe to delete a role given `totalRoleCount` roles currently exist?
+ * Pure and DB-free — `deleteRole` below is the I/O wrapper that counts the
+ * real `Role` table and calls this. Split out the same way
+ * `canManageSalesPeople` (`@/lib/team/queries.ts`) separates a pure
+ * decision from the query that feeds it, so "can't delete the last role"
+ * is testable with a plain number instead of seeding/clearing a real table.
+ */
+export function canDeleteRole(totalRoleCount: number): boolean {
+  return totalRoleCount > 1;
+}
+
+/** Every `Role` with its full permission matrix, ordered by `createdAt` (oldest — i.e. the seeded defaults — first). */
+export async function listRolesWithPermissions(): Promise<RoleWithPermissions[]> {
+  const roles = await prisma.role.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      name: true,
+      createdAt: true,
+      permissions: {
+        select: { feature: true, view: true, read: true, write: true, delete: true },
+      },
+    },
+  });
+
+  // Sort each role's permission rows into ALL_FEATURES order so the grid
+  // renders features in a stable, predictable order regardless of
+  // whatever order Postgres happens to return them in.
+  return roles.map((role) => ({
+    ...role,
+    permissions: [...role.permissions].sort(
+      (a, b) => ALL_FEATURES.indexOf(a.feature) - ALL_FEATURES.indexOf(b.feature),
+    ),
+  }));
+}
+
+/**
+ * Creates a new `Role` plus its full 10-row Permission matrix (all `false`
+ * — see `buildAllOffPermissionRows`), in one transaction so a role never
+ * exists with a partial/missing permission matrix even momentarily.
+ * Returns `{ ok: false }` (not a thrown error) for a duplicate name — same
+ * "expected failure, not a crash" contract as
+ * `@/lib/customers/prisma-errors.ts`'s duplicate-name+phone handling.
+ */
+export async function createRoleWithAllOff(name: string): Promise<RoleMutationResult> {
+  try {
+    const role = await prisma.$transaction(async (tx) => {
+      const created = await tx.role.create({ data: { name } });
+      await tx.permission.createMany({
+        data: buildAllOffPermissionRows().map((row) => ({ ...row, roleId: created.id })),
+      });
+      return created;
+    });
+    return { ok: true, role: { id: role.id, name: role.name } };
+  } catch (error) {
+    if (isUniqueNameViolation(error)) {
+      return { ok: false, error: DUPLICATE_ROLE_NAME_MESSAGE };
+    }
+    throw error;
+  }
+}
+
+/**
+ * Overwrites one role's entire permission matrix from the Role Management
+ * grid's "Save" button — `rows` is expected to already be
+ * `rolePermissionsSchema`-validated (10 rows, one per Feature, no gaps/
+ * dupes) by the caller (`app/admin/roles/actions.ts`). Upserts on the
+ * `[roleId, feature]` unique constraint, same as `prisma/seed.ts`'s own
+ * seeding loop, so this is safe to call repeatedly.
+ */
+export async function updateRolePermissions(
+  roleId: string,
+  rows: RolePermissionsValues,
+): Promise<void> {
+  await prisma.$transaction(
+    rows.map((row) =>
+      prisma.permission.upsert({
+        where: { roleId_feature: { roleId, feature: row.feature } },
+        create: {
+          roleId,
+          feature: row.feature,
+          view: row.view,
+          read: row.read,
+          write: row.write,
+          delete: row.delete,
+        },
+        update: { view: row.view, read: row.read, write: row.write, delete: row.delete },
+      }),
+    ),
+  );
+}
+
+/**
+ * Deletes a `Role`, rejecting with a clear `{ ok: false, error }` instead
+ * of touching the database at all when it would leave zero roles behind
+ * (`canDeleteRole`), or when the role is still referenced by any `User`
+ * (`User.roleId` is a required FK with no `onDelete` override, so Postgres
+ * would otherwise reject the delete with an opaque P2003) — a linked
+ * `User` must be reassigned to a different role first.
+ *
+ * The count-then-delete isn't perfectly race-proof under concurrent
+ * deletes of two different roles down to the last one (a real concern only
+ * if multiple admins are deleting roles at the exact same moment), but a
+ * DB-level "at least one row must always exist" constraint isn't
+ * expressible as a simple Postgres CHECK, and this app's single small
+ * admin-panel usage pattern doesn't warrant an advisory lock for it.
+ */
+export async function deleteRole(id: string): Promise<RoleDeleteResult> {
+  const totalRoleCount = await prisma.role.count();
+  if (!canDeleteRole(totalRoleCount)) {
+    return { ok: false, error: LAST_ROLE_MESSAGE };
+  }
+
+  try {
+    await prisma.role.delete({ where: { id } });
+    return { ok: true };
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return { ok: false, error: ROLE_STILL_ASSIGNED_MESSAGE };
+    }
+    throw error;
+  }
+}
