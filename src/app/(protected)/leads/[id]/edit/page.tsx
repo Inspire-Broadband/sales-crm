@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { listAreaNames, listBoothLocationNames } from "@/lib/admin/areas/queries";
 import { getScopedLeadById, listScopedSalesPeople } from "@/lib/leads/queries";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { updateLead } from "../../actions";
 import { LeadForm } from "../../lead-form";
@@ -8,6 +10,7 @@ import { LeadForm } from "../../lead-form";
 export default async function EditLeadPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.LEADS, "view");
 
   const { id } = await params;
   const [lead, salesPeople, areas, boothLocations] = await Promise.all([

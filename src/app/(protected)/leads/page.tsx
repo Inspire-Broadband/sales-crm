@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { LeadStatus } from "@/generated/prisma/enums";
+import { Feature, type LeadStatus } from "@/generated/prisma/enums";
 import {
   LEAD_STATUS_BADGE_CLASSES,
   LEAD_STATUS_LABELS,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/leads/constants";
 import { countScopedLeadsByStatus, listScopedLeads } from "@/lib/leads/queries";
 import { formatDate, formatMoney } from "@/lib/format";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { StatusFilter } from "./status-filter";
@@ -23,6 +24,7 @@ export default async function LeadsPage({
 }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.LEADS, "view");
 
   const { status: statusParam } = await searchParams;
   const status: LeadStatus | "all" = statusParam && isLeadStatus(statusParam) ? statusParam : "all";

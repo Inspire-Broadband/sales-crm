@@ -1,8 +1,9 @@
 "use server";
 
-import { LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { Feature, LeadSource, LeadStatus } from "@/generated/prisma/enums";
 import { convertLeadToCustomerIfWon } from "@/lib/customers/convert-lead-to-customer";
 import { isUniquePhoneViolation } from "@/lib/leads/prisma-errors";
+import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
 import { leadSchema } from "@/lib/validation/lead";
@@ -12,6 +13,11 @@ import type { LeadFormState } from "./lead-form-state";
 
 const DUPLICATE_PHONE_MESSAGE =
   "এই ফোন নম্বর দিয়ে আগেই একটা Lead আছে। একই নম্বরে দুইবার Lead যোগ করা যাবে না।";
+
+const PERMISSION_ERROR_STATE: LeadFormState = {
+  error: "এই কাজটি করার permission আপনার নেই।",
+  fieldErrors: {},
+};
 
 function readLeadFormData(formData: FormData) {
   return {
@@ -64,6 +70,13 @@ export async function createLead(
 ): Promise<LeadFormState> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.LEADS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return PERMISSION_ERROR_STATE;
+    throw error;
+  }
 
   const parsed = leadSchema.safeParse(readLeadFormData(formData));
   if (!parsed.success) {
@@ -123,6 +136,13 @@ export async function updateLead(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.LEADS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return PERMISSION_ERROR_STATE;
+    throw error;
+  }
+
   const parsed = leadSchema.safeParse(readLeadFormData(formData));
   if (!parsed.success) {
     return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
@@ -160,6 +180,13 @@ export async function updateLead(
       // Only convert when the update actually matched a row in ctx's scope
       // — an out-of-scope/nonexistent id (updateResult.count === 0) should
       // never create a Customer.
+      //
+      // Deliberately NOT gated behind a separate `requirePermission(ctx,
+      // Feature.CUSTOMERS, "write")` check (Task 10): this is a
+      // system-triggered side effect of the LEADS "write" the caller
+      // already passed above, not a direct user action against the
+      // Customers feature — mirrors the prototype, which has no separate
+      // permission gate on its Won→Customer auto-conversion either.
       if (updateResult.count > 0) {
         await convertLeadToCustomerIfWon(tx, {
           id,
@@ -200,6 +227,13 @@ export async function updateLead(
 export async function deleteLead(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.LEADS, "delete");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/leads");
+    throw error;
+  }
 
   // Scoped the same way as updateLead: deleteMany only ever matches a row
   // that's already in ctx's scope, so this is a silent no-op (not an
