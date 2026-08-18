@@ -1,0 +1,182 @@
+"use server";
+
+import { LeadSource } from "@/generated/prisma/enums";
+import { isUniquePhoneViolation } from "@/lib/leads/prisma-errors";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
+import { leadSchema } from "@/lib/validation/lead";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import type { LeadFormState } from "./lead-form-state";
+
+const DUPLICATE_PHONE_MESSAGE =
+  "এই ফোন নম্বর দিয়ে আগেই একটা Lead আছে। একই নম্বরে দুইবার Lead যোগ করা যাবে না।";
+
+function readLeadFormData(formData: FormData) {
+  return {
+    name: formData.get("name"),
+    phone: formData.get("phone"),
+    area: formData.get("area"),
+    package: formData.get("package"),
+    source: formData.get("source"),
+    boothLocation: formData.get("boothLocation"),
+    connectionType: formData.get("connectionType"),
+    salesPersonId: formData.get("salesPersonId"),
+    status: formData.get("status"),
+    followUpDate: formData.get("followUpDate"),
+    value: formData.get("value"),
+    notes: formData.get("notes"),
+  };
+}
+
+/** First field-level error per field name, keyed for `<input>`-adjacent display. */
+function fieldErrorsOf(error: {
+  issues: { path: PropertyKey[]; message: string }[];
+}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    if (!(key in out)) out[key] = issue.message;
+  }
+  return out;
+}
+
+/**
+ * Resolves the `salesPersonId` a Lead write should be saved with. A linked
+ * Sales Agent's own id always wins over whatever the form posted — this is
+ * the "data scoping is a hard requirement now" rule from Task 5 applied to
+ * writes, not just reads: an agent must never be able to attribute a lead
+ * to (or keep editing under) a different salesperson than themselves.
+ * Unlinked users (Admin/Manager) use whatever the form selected.
+ */
+function resolveSalesPersonId(
+  ctx: { linkedSalesPersonId: string | null },
+  formValue: string | undefined,
+) {
+  return ctx.linkedSalesPersonId ?? formValue ?? null;
+}
+
+export async function createLead(
+  _prevState: LeadFormState,
+  formData: FormData,
+): Promise<LeadFormState> {
+  const ctx = await getCurrentUserContext();
+  if (!ctx) redirect("/login");
+
+  const parsed = leadSchema.safeParse(readLeadFormData(formData));
+  if (!parsed.success) {
+    return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
+  }
+  const data = parsed.data;
+
+  try {
+    await prisma.lead.create({
+      data: {
+        name: data.name,
+        phone: data.phone,
+        area: data.area ?? null,
+        package: data.package ?? null,
+        source: data.source,
+        boothLocation: data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
+        connectionType: data.connectionType,
+        salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
+        status: data.status,
+        followUpDate: data.followUpDate ?? null,
+        value: data.value,
+        notes: data.notes ?? null,
+        // Not part of this task's form (see lib/validation/lead.ts) — a new
+        // lead's entry date is always "today", matching every other
+        // system-assigned timestamp in this app.
+        entryDate: new Date(),
+      },
+    });
+  } catch (error) {
+    if (isUniquePhoneViolation(error)) {
+      return { error: DUPLICATE_PHONE_MESSAGE, fieldErrors: { phone: DUPLICATE_PHONE_MESSAGE } };
+    }
+    throw error;
+  }
+
+  revalidatePath("/leads");
+  redirect("/leads");
+}
+
+/**
+ * Bind the lead id first (`updateLead.bind(null, id)`) so the resulting
+ * function matches `useActionState`'s `(prevState, formData)` signature.
+ *
+ * Status is just another field here — this task allows setting `status` to
+ * `WON` but does **not** trigger the Won→Customer auto-conversion (that's
+ * Task 7). The extension point for that side effect is right after the
+ * scoped `updateMany` below succeeds and `data.status === LeadStatus.WON`:
+ * Task 7 should wrap that check-then-create in `prisma.$transaction`
+ * alongside (or replacing) the plain update.
+ */
+export async function updateLead(
+  id: string,
+  _prevState: LeadFormState,
+  formData: FormData,
+): Promise<LeadFormState> {
+  const ctx = await getCurrentUserContext();
+  if (!ctx) redirect("/login");
+
+  const parsed = leadSchema.safeParse(readLeadFormData(formData));
+  if (!parsed.success) {
+    return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
+  }
+  const data = parsed.data;
+
+  let result;
+  try {
+    result = await prisma.lead.updateMany({
+      // Scoped: a linked Sales Agent's updateMany only ever matches rows
+      // that are already theirs, so attempting to edit another agent's
+      // lead (e.g. by guessing/crafting an id) silently matches zero rows
+      // instead of mutating someone else's data.
+      where: { id, ...getScopedWhere(ctx) },
+      data: {
+        name: data.name,
+        phone: data.phone,
+        area: data.area ?? null,
+        package: data.package ?? null,
+        source: data.source,
+        boothLocation: data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
+        connectionType: data.connectionType,
+        salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
+        status: data.status,
+        followUpDate: data.followUpDate ?? null,
+        value: data.value,
+        notes: data.notes ?? null,
+      },
+    });
+  } catch (error) {
+    if (isUniquePhoneViolation(error)) {
+      return { error: DUPLICATE_PHONE_MESSAGE, fieldErrors: { phone: DUPLICATE_PHONE_MESSAGE } };
+    }
+    throw error;
+  }
+
+  if (result.count === 0) {
+    return {
+      error: "এই Lead খুঁজে পাওয়া যায়নি, অথবা এটি আপনার scope-এর বাইরে।",
+      fieldErrors: {},
+    };
+  }
+
+  revalidatePath("/leads");
+  redirect("/leads");
+}
+
+/** Bind the lead id (`deleteLead.bind(null, id)`) for use as a `<form action>`. */
+export async function deleteLead(id: string): Promise<void> {
+  const ctx = await getCurrentUserContext();
+  if (!ctx) redirect("/login");
+
+  // Scoped the same way as updateLead: deleteMany only ever matches a row
+  // that's already in ctx's scope, so this is a silent no-op (not an
+  // error/leak) for an id outside it.
+  await prisma.lead.deleteMany({ where: { id, ...getScopedWhere(ctx) } });
+
+  revalidatePath("/leads");
+  redirect("/leads");
+}
