@@ -26,6 +26,7 @@ export interface LeadFormValues {
   salesPersonId: string | null;
   status: LeadStatus;
   followUpDate: Date | null;
+  entryDate: Date;
   value: number;
   notes: string | null;
 }
@@ -53,6 +54,23 @@ export function LeadForm({ lead, salesPeople, action, submitLabel }: LeadFormPro
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
+      <div className={fieldClass}>
+        <label className={labelClass} htmlFor="entryDate">
+          Added date
+        </label>
+        <input
+          id="entryDate"
+          name="entryDate"
+          type="date"
+          defaultValue={toDateInputValue(lead?.entryDate ?? new Date())}
+          required
+          className={inputClass}
+        />
+        {state.fieldErrors.entryDate ? (
+          <p className="text-xs text-coral">{state.fieldErrors.entryDate}</p>
+        ) : null}
+      </div>
+
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="name">
           Customer name

@@ -220,3 +220,43 @@ describe("leadSchema — default values", () => {
     }
   });
 });
+
+describe('leadSchema — entryDate ("Added date")', () => {
+  it("defaults to today when omitted (new lead)", () => {
+    const before = Date.now();
+    const result = leadSchema.safeParse(baseInput);
+    const after = Date.now();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.entryDate).toBeInstanceOf(Date);
+      const entryDateMs = result.data.entryDate.getTime();
+      expect(entryDateMs).toBeGreaterThanOrEqual(before);
+      expect(entryDateMs).toBeLessThanOrEqual(after);
+    }
+  });
+
+  it("defaults to today when given an empty string (blank form field)", () => {
+    const before = Date.now();
+    const result = leadSchema.safeParse({ ...baseInput, entryDate: "" });
+    const after = Date.now();
+    expect(result.success).toBe(true);
+    if (result.success) {
+      const entryDateMs = result.data.entryDate.getTime();
+      expect(entryDateMs).toBeGreaterThanOrEqual(before);
+      expect(entryDateMs).toBeLessThanOrEqual(after);
+    }
+  });
+
+  it("honors a caller-supplied backdated value instead of defaulting to today", () => {
+    const result = leadSchema.safeParse({ ...baseInput, entryDate: "2026-08-10" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.entryDate.toISOString().slice(0, 10)).toBe("2026-08-10");
+    }
+  });
+
+  it("rejects a syntactically invalid entryDate rather than silently defaulting", () => {
+    const result = leadSchema.safeParse({ ...baseInput, entryDate: "not-a-date" });
+    expect(result.success).toBe(false);
+  });
+});

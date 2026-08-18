@@ -33,14 +33,36 @@ function optionalDate() {
 }
 
 /**
+ * Like `optionalDate()`, but a missing/blank value resolves to *today*
+ * instead of `undefined` — used only for `entryDate` ("Added date" in the
+ * prototype's `leadModal`, `reference/inspire-broadband-crm.html:2288`),
+ * which unlike `followUpDate` always needs some concrete value (the `Lead`
+ * schema's `entryDate` column is non-nullable). A plain `z.coerce.date()
+ * .default(...)` doesn't work here: Zod's `.default()` only substitutes
+ * when the *raw* input is `undefined`, so a blank-but-present form value
+ * (`""`) would reach `z.coerce.date()` directly and fail as an invalid
+ * date instead of falling back — routing everything through this
+ * preprocessor first avoids that.
+ */
+function dateDefaultingToToday() {
+  return z.preprocess(
+    (value) => (emptyToUndefined(value) === undefined ? new Date() : value),
+    z.coerce.date(),
+  );
+}
+
+/**
  * Zod schema for creating/updating a `Lead`. Mirrors the prototype's
  * `saveLead()` validation (`reference/inspire-broadband-crm.html`) but as a
  * real, server-enforced schema rather than a client-side `alert()`.
  *
- * Deliberately does **not** include `entryDate` or `calledOn`: `entryDate`
- * is system-assigned (today's date) on create and left alone on update —
- * it's not part of this task's create/edit form — and `calledOn` belongs to
- * the Follow-ups "call done" action built in Task 9.
+ * `entryDate` ("Added date" in the prototype) is a real, editable field —
+ * defaults to today when omitted (new leads), but a caller-supplied value
+ * is honored so a lead entered a day or more late can be backdated to when
+ * it actually came in, matching the prototype and keeping day/month-based
+ * reporting (Task 8/11) accurate. `calledOn` is deliberately **not**
+ * included: it belongs to the Follow-ups "call done" action built in
+ * Task 9.
  */
 export const leadSchema = z
   .object({
@@ -54,6 +76,7 @@ export const leadSchema = z
     salesPersonId: optionalTrimmedString(),
     status: z.enum(LeadStatus).default(LeadStatus.NEW),
     followUpDate: optionalDate(),
+    entryDate: dateDefaultingToToday(),
     value: z.coerce
       .number("Value সংখ্যা হতে হবে")
       .int("Value পূর্ণ সংখ্যা হতে হবে")

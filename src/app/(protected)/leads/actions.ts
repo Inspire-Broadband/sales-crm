@@ -24,6 +24,7 @@ function readLeadFormData(formData: FormData) {
     salesPersonId: formData.get("salesPersonId"),
     status: formData.get("status"),
     followUpDate: formData.get("followUpDate"),
+    entryDate: formData.get("entryDate"),
     value: formData.get("value"),
     notes: formData.get("notes"),
   };
@@ -84,10 +85,10 @@ export async function createLead(
         followUpDate: data.followUpDate ?? null,
         value: data.value,
         notes: data.notes ?? null,
-        // Not part of this task's form (see lib/validation/lead.ts) — a new
-        // lead's entry date is always "today", matching every other
-        // system-assigned timestamp in this app.
-        entryDate: new Date(),
+        // Honors a caller-supplied "Added date" (backdating a late entry);
+        // defaults to today when omitted — see dateDefaultingToToday() in
+        // lib/validation/lead.ts.
+        entryDate: data.entryDate,
       },
     });
   } catch (error) {
@@ -145,6 +146,7 @@ export async function updateLead(
         salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
         status: data.status,
         followUpDate: data.followUpDate ?? null,
+        entryDate: data.entryDate,
         value: data.value,
         notes: data.notes ?? null,
       },
