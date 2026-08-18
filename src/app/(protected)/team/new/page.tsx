@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { todayAsDateInputValue } from "@/lib/format";
 import { getCurrentUserContext } from "@/lib/scope";
+import { canManageSalesPeople } from "@/lib/team/queries";
 import { createSalesPerson } from "../actions";
 import { SalesPersonForm } from "../sales-person-form";
 
@@ -18,7 +19,7 @@ export default async function NewSalesPersonPage() {
   // route (e.g. by typing the URL directly, since the "নতুন Sales person"
   // link is already hidden for them on /team) is bounced back rather than
   // shown a form whose submit would just be rejected server-side anyway.
-  if (ctx.linkedSalesPersonId) redirect("/team");
+  if (!canManageSalesPeople(ctx)) redirect("/team");
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">

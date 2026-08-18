@@ -4,7 +4,7 @@ import { computeSpMetrics } from "@/lib/reporting/achievement";
 import { formatMoney, todayAsDateInputValue } from "@/lib/format";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext } from "@/lib/scope";
-import { listScopedSalesPeople } from "@/lib/team/queries";
+import { canManageSalesPeople, listScopedSalesPeople } from "@/lib/team/queries";
 import { MONTH_REGEX } from "@/lib/validation/sales-person";
 import { DeleteSalesPersonButton } from "./delete-sales-person-button";
 import { MonthFilter } from "./month-filter";
@@ -31,10 +31,13 @@ export default async function TeamPage({
   );
 
   // Unlinked users (Admin/Manager) manage the roster; a linked Sales Agent
-  // sees only their own row, read-only + self-edit (see actions.ts's
-  // scoping comments) — mirrors the prototype's renderTeam() hiding
-  // "add"/"delete" whenever a scope is active.
-  const canManageRoster = !ctx.linkedSalesPersonId;
+  // sees only their own row, strictly read-only — no edit, no target
+  // entry, no delete (see actions.ts's scoping comments and
+  // canManageSalesPeople's doc comment in @/lib/team/queries.ts). Mirrors
+  // the prototype's renderTeam() hiding add-sp/edit-sp/delete-sp behind
+  // the exact same `${scope ? '' : ...}` conditional whenever a scope is
+  // active.
+  const canManageRoster = canManageSalesPeople(ctx);
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -93,26 +96,17 @@ export default async function TeamPage({
                       <span className="font-semibold text-ink">{m.achievementPct}%</span>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-2">
-                        {canManageRoster ? (
-                          <>
-                            <Link
-                              href={`/team/${sp.id}/edit`}
-                              className="text-xs font-semibold text-signal hover:underline"
-                            >
-                              Edit
-                            </Link>
-                            <DeleteSalesPersonButton id={sp.id} name={sp.name} />
-                          </>
-                        ) : (
+                      {canManageRoster ? (
+                        <div className="flex items-center justify-end gap-2">
                           <Link
                             href={`/team/${sp.id}/edit`}
                             className="text-xs font-semibold text-signal hover:underline"
                           >
                             Edit
                           </Link>
-                        )}
-                      </div>
+                          <DeleteSalesPersonButton id={sp.id} name={sp.name} />
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 );

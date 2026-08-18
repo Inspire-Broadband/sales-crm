@@ -51,6 +51,36 @@ export function scopedSalesPersonIdMatches(ctx: UserContext, id: string): boolea
 }
 
 /**
+ * May `ctx` create/update/delete `SalesPerson` records or upsert
+ * `SalesTarget` rows — for *any* id, including their own?
+ *
+ * Per the prototype's `renderTeam()` (`reference/inspire-broadband-crm.html`,
+ * ~line 1731), a linked Sales Agent gets **zero** write access to the
+ * roster, not even to their own row: the edit-sp/delete-sp icons are
+ * hidden by the exact same `${scope ? '' : ...}` conditional that hides
+ * the add-sp button —
+ *
+ * ```js
+ * ${scope ? '' : `
+ * <div class="row-actions">
+ *   <button data-action="edit-sp" ...>...</button>
+ *   <button data-action="delete-sp" ...>...</button>
+ * </div>
+ * `}
+ * ```
+ *
+ * — and there is no separate UI path to `spModal`/`saveSp()` for a scoped
+ * user at all. So, unlike `Lead`/`Customer` (where a linked agent freely
+ * writes their *own* rows), writing a `SalesPerson`/`SalesTarget` is
+ * Admin/Manager-only, full stop. A linked agent still *reads* their own
+ * row (`scopedSalesPersonWhere`/`scopedSalesPersonIdMatches`, above) —
+ * only writes are gated here.
+ */
+export function canManageSalesPeople(ctx: UserContext): boolean {
+  return !ctx.linkedSalesPersonId;
+}
+
+/**
  * All scoped `SalesPerson` rows (whole roster for an unlinked Admin/
  * Manager, just themselves for a linked Sales Agent) with every target
  * they've ever had, newest name first — the source list the Team page maps

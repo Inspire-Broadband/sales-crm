@@ -1,7 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import { todayAsDateInputValue } from "@/lib/format";
 import { getCurrentUserContext } from "@/lib/scope";
-import { getScopedSalesPersonById } from "@/lib/team/queries";
+import { canManageSalesPeople, getScopedSalesPersonById } from "@/lib/team/queries";
 import { updateSalesPerson } from "../../actions";
 import { SalesPersonForm } from "../../sales-person-form";
 
@@ -13,6 +13,15 @@ function currentMonthValue(): string {
 export default async function EditSalesPersonPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  // Editing (own record or otherwise) is Admin/Manager-only — see
+  // updateSalesPerson's doc comment (`../../actions.ts`) and
+  // canManageSalesPeople's (`@/lib/team/queries.ts`). A linked Sales Agent
+  // landing here (e.g. by typing the URL directly, since /team no longer
+  // renders an "Edit" link for them) is bounced back rather than shown a
+  // form whose submit would just be rejected server-side anyway — same
+  // pattern as `../../new/page.tsx`'s guard for create.
+  if (!canManageSalesPeople(ctx)) redirect("/team");
 
   const { id } = await params;
   const salesPerson = await getScopedSalesPersonById(ctx, id);

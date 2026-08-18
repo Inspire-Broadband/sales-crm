@@ -1,7 +1,7 @@
 "use server";
 
 import { prisma } from "@/lib/prisma";
-import { scopedSalesPersonIdMatches } from "@/lib/team/queries";
+import { canManageSalesPeople } from "@/lib/team/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { salesPersonSchema, salesTargetSchema } from "@/lib/validation/sales-person";
 import { redirect } from "next/navigation";
@@ -46,14 +46,13 @@ const SCOPE_ERROR_STATE: SalesPersonFormState = {
  * which always writes both the person and that one month's target together
  * from a single form submit rather than as two separate flows.
  *
- * Scoping: creating a brand-new roster entry is an Admin/Manager-only
- * action. The prototype's `renderTeam()` never even renders the "নতুন Sales
- * person" button once a scope (linked Sales Agent) is active — a linked
- * agent already *is* exactly one `SalesPerson` row; there's no "create
- * another one for myself" operation for them to perform. Enforced
- * server-side here (not just by hiding the button), per the "no
- * client-trusted authorization" rule — a linked agent's POST straight to
- * this action is rejected the same way a crafted request would be.
+ * Scoping: `canManageSalesPeople(ctx)` (`@/lib/team/queries.ts`) — writing a
+ * `SalesPerson` at all is Admin/Manager-only, per the prototype's
+ * `renderTeam()` hiding add-sp/edit-sp/delete-sp behind the same
+ * `${scope ? '' : ...}` conditional. Enforced server-side here (not just by
+ * hiding the button), per the "no client-trusted authorization" rule — a
+ * linked agent's POST straight to this action is rejected the same way a
+ * crafted request would be.
  */
 export async function createSalesPerson(
   _prevState: SalesPersonFormState,
@@ -62,7 +61,7 @@ export async function createSalesPerson(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
-  if (ctx.linkedSalesPersonId) {
+  if (!canManageSalesPeople(ctx)) {
     return SCOPE_ERROR_STATE;
   }
 
@@ -100,19 +99,16 @@ export async function createSalesPerson(
  * the resulting function matches `useActionState`'s `(prevState, formData)`
  * signature — same as `updateLead`/`updateCustomer`.
  *
- * Scoping: unlike create/delete, a linked Sales Agent *is* allowed to
- * update their own name/phone and upsert their own month's target — this
- * is the "edit their own record" half of the scoping question raised in
- * Task 8's brief (`.superpowers/sdd/PLAN/task-8-brief.md`). It's enforced
- * via `scopedSalesPersonIdMatches(ctx, id)` *before* the `updateMany` runs
- * — NOT by spreading `{ id, ...scopedSalesPersonWhere(ctx) }` into the
- * `where` (see that helper's doc comment in `@/lib/team/queries.ts`: since
- * `SalesPerson` is scoped by the very same `id` field being looked up, that
- * spread's `id` key would silently clobber the literal one instead of
- * safely no-op'ing). An attempt to edit a different id than
- * `ctx.linkedSalesPersonId` returns the same "not found / out of scope"
- * error as every other scoped mutation in this app, without ever touching
- * the database.
+ * Scoping: Admin/Manager-only, same as `createSalesPerson`/`deleteSalesPerson`
+ * — **not** "a linked agent may edit their own row". The prototype's
+ * `renderTeam()` hides the edit-sp icon in the *same*
+ * `${scope ? '' : ...}` conditional block as delete-sp (and add-sp), so a
+ * scoped user gets zero write access to the roster, including their own
+ * record — there is no separate UI path to `spModal`/`saveSp()` for them.
+ * (An earlier version of this action allowed self-edit, reasoning that the
+ * prototype "never forbids" it — that was wrong: it's forbidden by the
+ * very same conditional as create/delete, just read less carefully. See
+ * `.superpowers/sdd/PLAN/task-8-report.md`'s "Fix report" section.)
  */
 export async function updateSalesPerson(
   id: string,
@@ -122,11 +118,8 @@ export async function updateSalesPerson(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
-  if (!scopedSalesPersonIdMatches(ctx, id)) {
-    return {
-      error: "এই Sales person খুঁজে পাওয়া যায়নি, অথবা এটি আপনার scope-এর বাইরে।",
-      fieldErrors: {},
-    };
+  if (!canManageSalesPeople(ctx)) {
+    return SCOPE_ERROR_STATE;
   }
 
   const personParsed = salesPersonSchema.safeParse(readSalesPersonFormData(formData));
@@ -149,9 +142,8 @@ export async function updateSalesPerson(
       data: { name: person.name, phone: person.phone ?? null },
     });
 
-    // Only upsert the target when the update actually matched a row in
-    // ctx's scope — an out-of-scope/nonexistent id must not create a
-    // SalesTarget row for a SalesPerson the caller has no access to.
+    // Only upsert the target when the update actually matched a row — a
+    // nonexistent id must not create a dangling SalesTarget row.
     if (updateResult.count > 0) {
       await tx.salesTarget.upsert({
         where: { salesPersonId_month: { salesPersonId: id, month: target.month } },
@@ -165,7 +157,7 @@ export async function updateSalesPerson(
 
   if (result.count === 0) {
     return {
-      error: "এই Sales person খুঁজে পাওয়া যায়নি, অথবা এটি আপনার scope-এর বাইরে।",
+      error: "এই Sales person খুঁজে পাওয়া যায়নি।",
       fieldErrors: {},
     };
   }
@@ -185,9 +177,10 @@ export async function updateSalesPerson(
  * own callable action per Task 8's brief, for flows that only need to
  * touch a target without touching the person's name/phone.
  *
- * Scoped the same way as `updateSalesPerson`: a linked Sales Agent may
- * only upsert a target for their own `salesPersonId` — passing any other
- * id is a no-op (`{ ok: false }`), not a leak.
+ * Scoping: Admin/Manager-only, same as `updateSalesPerson` — a linked
+ * agent gets `{ ok: false }` for *any* `salesPersonId`, including their
+ * own, because the prototype has no target-editing UI path for a scoped
+ * user at all (see `updateSalesPerson`'s doc comment above).
  */
 export async function upsertSalesTarget(
   salesPersonId: string,
@@ -197,7 +190,7 @@ export async function upsertSalesTarget(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
-  if (ctx.linkedSalesPersonId && ctx.linkedSalesPersonId !== salesPersonId) {
+  if (!canManageSalesPeople(ctx)) {
     return { ok: false };
   }
 
@@ -207,14 +200,9 @@ export async function upsertSalesTarget(
   }
 
   // Belt-and-braces: confirm the SalesPerson actually exists before
-  // writing (the "theirs" half of scoping was already checked above via
-  // the explicit id-equality guard, not by re-deriving a `where` fragment
-  // here — see `scopedSalesPersonIdMatches`'s doc comment in
-  // `@/lib/team/queries.ts` for why spreading `scopedSalesPersonWhere`
-  // alongside a literal `id` is unsafe for this particular model). A
-  // nonexistent id would otherwise still upsert a dangling SalesTarget
-  // were it not for the FK constraint, but checking explicitly gives a
-  // clean `{ ok: false }` instead of a thrown P2003.
+  // writing. A nonexistent id would otherwise still upsert a dangling
+  // SalesTarget were it not for the FK constraint, but checking explicitly
+  // gives a clean `{ ok: false }` instead of a thrown P2003.
   const owner = await prisma.salesPerson.findFirst({
     where: { id: salesPersonId },
     select: { id: true },
@@ -237,18 +225,19 @@ export async function upsertSalesTarget(
  * Bind the sales person id (`deleteSalesPerson.bind(null, id)`) for use as
  * a `<form action>` — same pattern as `deleteLead`/`deleteCustomer`.
  *
- * Scoping: Admin/Manager only, same rationale as `createSalesPerson` — the
- * prototype never renders the delete icon at all once a scope is active,
- * and removing a `SalesPerson` also detaches (`ON DELETE SET NULL`) any
- * `User.linkedSalesPersonId`/`Lead.salesPersonId`/`Customer.salesPersonId`
- * pointing at it, which is roster management, not something a linked agent
- * should be able to do to themselves through this page.
+ * Scoping: Admin/Manager only, same rationale as `createSalesPerson`/
+ * `updateSalesPerson` — the prototype never renders the delete icon at all
+ * once a scope is active, and removing a `SalesPerson` also detaches
+ * (`ON DELETE SET NULL`) any `User.linkedSalesPersonId`/
+ * `Lead.salesPersonId`/`Customer.salesPersonId` pointing at it, which is
+ * roster management, not something a linked agent should be able to do to
+ * themselves through this page.
  */
 export async function deleteSalesPerson(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
-  if (ctx.linkedSalesPersonId) {
+  if (!canManageSalesPeople(ctx)) {
     redirect("/team");
   }
 
