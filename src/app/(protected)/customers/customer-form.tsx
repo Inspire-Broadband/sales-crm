@@ -1,0 +1,227 @@
+"use client";
+
+import { useActionState } from "react";
+import type { ConnectionStatus, ConnectionType } from "@/generated/prisma/enums";
+import { CONNECTION_TYPE_LABELS, CONNECTION_TYPE_ORDER } from "@/lib/leads/constants";
+import { CONNECTION_STATUS_LABELS, CONNECTION_STATUS_ORDER } from "@/lib/customers/constants";
+import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
+import { INITIAL_CUSTOMER_FORM_STATE, type CustomerFormState } from "./customer-form-state";
+
+export interface CustomerFormValues {
+  id: string;
+  name: string;
+  phone: string;
+  area: string | null;
+  package: string | null;
+  connectionType: ConnectionType;
+  bill: number;
+  salesPersonId: string | null;
+  joinDate: Date;
+  connStatus: ConnectionStatus;
+  notes: string | null;
+}
+
+interface CustomerFormProps {
+  customer?: CustomerFormValues;
+  salesPeople: { id: string; name: string }[];
+  action: (state: CustomerFormState, formData: FormData) => Promise<CustomerFormState>;
+  submitLabel: string;
+}
+
+const inputClass =
+  "rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
+const labelClass = "text-sm font-medium text-ink-soft";
+const fieldClass = "flex flex-col gap-1";
+
+export function CustomerForm({ customer, salesPeople, action, submitLabel }: CustomerFormProps) {
+  const [state, formAction, isPending] = useActionState(action, INITIAL_CUSTOMER_FORM_STATE);
+
+  return (
+    <form action={formAction} className="flex flex-col gap-4">
+      <div className={fieldClass}>
+        <label className={labelClass} htmlFor="name">
+          Customer name
+        </label>
+        <input
+          id="name"
+          name="name"
+          defaultValue={customer?.name ?? ""}
+          placeholder="যেমন: Rahim Uddin"
+          required
+          className={inputClass}
+        />
+        {state.fieldErrors.name ? (
+          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+        ) : null}
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="phone">
+            Phone
+          </label>
+          <input
+            id="phone"
+            name="phone"
+            defaultValue={customer?.phone ?? ""}
+            placeholder="017XXXXXXXX"
+            maxLength={11}
+            inputMode="numeric"
+            required
+            className={inputClass}
+          />
+          {state.fieldErrors.phone ? (
+            <p className="text-xs text-coral">{state.fieldErrors.phone}</p>
+          ) : null}
+        </div>
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="area">
+            Area
+          </label>
+          <input
+            id="area"
+            name="area"
+            defaultValue={customer?.area ?? ""}
+            placeholder="যেমন: Mirpur"
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="package">
+            Package
+          </label>
+          <input
+            id="package"
+            name="package"
+            defaultValue={customer?.package ?? ""}
+            placeholder="যেমন: 20 Mbps"
+            className={inputClass}
+          />
+        </div>
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="bill">
+            Monthly bill (Tk)
+          </label>
+          <input
+            id="bill"
+            name="bill"
+            type="number"
+            min={0}
+            step={1}
+            defaultValue={customer?.bill ?? ""}
+            placeholder="800"
+            className={inputClass}
+          />
+          {state.fieldErrors.bill ? (
+            <p className="text-xs text-coral">{state.fieldErrors.bill}</p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className={fieldClass}>
+        <label className={labelClass} htmlFor="connectionType">
+          Connection Type
+        </label>
+        <select
+          id="connectionType"
+          name="connectionType"
+          defaultValue={customer?.connectionType ?? CONNECTION_TYPE_ORDER[0]}
+          className={inputClass}
+        >
+          {CONNECTION_TYPE_ORDER.map((value) => (
+            <option key={value} value={value}>
+              {CONNECTION_TYPE_LABELS[value]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4">
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="salesPersonId">
+            Sales person
+          </label>
+          <select
+            id="salesPersonId"
+            name="salesPersonId"
+            defaultValue={customer?.salesPersonId ?? ""}
+            className={inputClass}
+          >
+            <option value="">— বাছাই করুন —</option>
+            {salesPeople.map((sp) => (
+              <option key={sp.id} value={sp.id}>
+                {sp.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className={fieldClass}>
+          <label className={labelClass} htmlFor="connStatus">
+            Connection status
+          </label>
+          <select
+            id="connStatus"
+            name="connStatus"
+            defaultValue={customer?.connStatus ?? CONNECTION_STATUS_ORDER[0]}
+            className={inputClass}
+          >
+            {CONNECTION_STATUS_ORDER.map((value) => (
+              <option key={value} value={value}>
+                {CONNECTION_STATUS_LABELS[value]}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className={fieldClass}>
+        <label className={labelClass} htmlFor="joinDate">
+          Join date
+        </label>
+        <input
+          id="joinDate"
+          name="joinDate"
+          type="date"
+          defaultValue={customer ? toDateInputValue(customer.joinDate) : todayAsDateInputValue()}
+          required
+          className={inputClass}
+        />
+        {state.fieldErrors.joinDate ? (
+          <p className="text-xs text-coral">{state.fieldErrors.joinDate}</p>
+        ) : null}
+      </div>
+
+      <div className={fieldClass}>
+        <label className={labelClass} htmlFor="notes">
+          Notes
+        </label>
+        <input
+          id="notes"
+          name="notes"
+          defaultValue={customer?.notes ?? ""}
+          placeholder="ঐচ্ছিক"
+          className={inputClass}
+        />
+      </div>
+
+      {state.error ? (
+        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+          {state.error}
+        </div>
+      ) : null}
+
+      <div className="mt-2 flex justify-end gap-3">
+        <button
+          type="submit"
+          disabled={isPending}
+          className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isPending ? "..." : submitLabel}
+        </button>
+      </div>
+    </form>
+  );
+}
