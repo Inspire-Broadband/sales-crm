@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { todayAsDateInputValue } from "@/lib/format";
+import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
 import { rescheduleFollowUpSchema } from "@/lib/validation/followup";
 import type { RescheduleFormState } from "./followup-form-state";
@@ -40,6 +42,13 @@ function fieldErrorsOf(error: {
 export async function toggleCallDone(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.FOLLOWUP, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return;
+    throw error;
+  }
 
   const lead = await prisma.lead.findFirst({
     where: { id, ...getScopedWhere(ctx) },
@@ -93,6 +102,19 @@ export async function rescheduleFollowUp(
 ): Promise<RescheduleFormState> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.FOLLOWUP, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) {
+      return {
+        error: "এই কাজটি করার permission আপনার নেই।",
+        fieldErrors: {},
+        success: false,
+      };
+    }
+    throw error;
+  }
 
   const parsed = rescheduleFollowUpSchema.safeParse({
     followUpDate: formData.get("followUpDate"),

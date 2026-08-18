@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { LEAD_STATUS_BADGE_CLASSES, LEAD_STATUS_LABELS } from "@/lib/leads/constants";
 import { formatDate, todayAsDateInputValue, toDateInputValue } from "@/lib/format";
 import { isCalledOn, splitTodayBanner } from "@/lib/followups/banner";
 import { listScopedFollowUps, type ScopedFollowUpRow } from "@/lib/followups/queries";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { CallDoneButton } from "./call-done-button";
 import { RescheduleButton } from "./reschedule-dialog";
@@ -31,6 +33,7 @@ function historyLabel(row: ScopedFollowUpRow): string {
 export default async function FollowUpsPage() {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.FOLLOWUP, "view");
 
   const today = todayAsDateInputValue();
   // Full list of every open (non-Won/non-Lost) follow-up in ctx's scope,
