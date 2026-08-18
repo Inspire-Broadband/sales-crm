@@ -1,0 +1,222 @@
+import { describe, expect, it } from "vitest";
+import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { leadSchema, PHONE_REGEX } from "./lead";
+
+const baseInput = {
+  name: "Rahim Uddin",
+  phone: "01712345678",
+  source: LeadSource.FACEBOOK,
+};
+
+describe("PHONE_REGEX", () => {
+  it("accepts an 11-digit number starting with 0", () => {
+    expect(PHONE_REGEX.test("01712345678")).toBe(true);
+  });
+
+  it.each([
+    ["too short", "0171234567"],
+    ["too long", "017123456789"],
+    ["doesn't start with 0", "11712345678"],
+    ["contains letters", "0171234567a"],
+    ["has a space", "0171 345678"],
+    ["empty", ""],
+  ])("rejects %s (%s)", (_label, value) => {
+    expect(PHONE_REGEX.test(value)).toBe(false);
+  });
+});
+
+describe("leadSchema — phone", () => {
+  it("accepts a valid phone", () => {
+    const result = leadSchema.safeParse(baseInput);
+    expect(result.success).toBe(true);
+  });
+
+  it.each([
+    ["too short", "0171234567"],
+    ["too long", "017123456789"],
+    ["doesn't start with 0", "11712345678"],
+    ["contains letters", "0171234567a"],
+  ])("rejects %s", (_label, phone) => {
+    const result = leadSchema.safeParse({ ...baseInput, phone });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path[0] === "phone")).toBe(true);
+    }
+  });
+
+  it("rejects a missing phone", () => {
+    const withoutPhone: Record<string, unknown> = { ...baseInput };
+    delete withoutPhone.phone;
+    const result = leadSchema.safeParse(withoutPhone);
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("leadSchema — name", () => {
+  it("rejects an empty name", () => {
+    const result = leadSchema.safeParse({ ...baseInput, name: "" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a whitespace-only name", () => {
+    const result = leadSchema.safeParse({ ...baseInput, name: "   " });
+    expect(result.success).toBe(false);
+  });
+
+  it("trims a valid name", () => {
+    const result = leadSchema.safeParse({ ...baseInput, name: "  Rahim Uddin  " });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.name).toBe("Rahim Uddin");
+    }
+  });
+});
+
+describe("leadSchema — source", () => {
+  it("accepts every LeadSource enum value", () => {
+    for (const source of Object.values(LeadSource)) {
+      if (source === LeadSource.SALES_BOOTH) continue; // needs boothLocation too, covered separately
+      const result = leadSchema.safeParse({ ...baseInput, source });
+      expect(result.success).toBe(true);
+    }
+  });
+
+  it("rejects a value outside the enum", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: "CARRIER_PIGEON" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a missing source", () => {
+    const withoutSource: Record<string, unknown> = { ...baseInput };
+    delete withoutSource.source;
+    const result = leadSchema.safeParse(withoutSource);
+    expect(result.success).toBe(false);
+  });
+});
+
+describe("leadSchema — boothLocation conditional requirement", () => {
+  it("requires boothLocation when source is SALES_BOOTH", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: LeadSource.SALES_BOOTH });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues.some((issue) => issue.path[0] === "boothLocation")).toBe(true);
+    }
+  });
+
+  it("also requires boothLocation when it's provided but blank", () => {
+    const result = leadSchema.safeParse({
+      ...baseInput,
+      source: LeadSource.SALES_BOOTH,
+      boothLocation: "   ",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("accepts SALES_BOOTH when boothLocation is provided", () => {
+    const result = leadSchema.safeParse({
+      ...baseInput,
+      source: LeadSource.SALES_BOOTH,
+      boothLocation: "Mirpur 10 Booth",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.boothLocation).toBe("Mirpur 10 Booth");
+    }
+  });
+
+  it("does not require boothLocation for any other source", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: LeadSource.WALK_IN });
+    expect(result.success).toBe(true);
+  });
+
+  it("allows boothLocation to be set even when source isn't SALES_BOOTH (just not required)", () => {
+    const result = leadSchema.safeParse({
+      ...baseInput,
+      source: LeadSource.WALK_IN,
+      boothLocation: "Some Booth",
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("leadSchema — default values", () => {
+  it("defaults connectionType to HOME when omitted", () => {
+    const result = leadSchema.safeParse(baseInput);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.connectionType).toBe(ConnectionType.HOME);
+    }
+  });
+
+  it("defaults status to NEW when omitted", () => {
+    const result = leadSchema.safeParse(baseInput);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.status).toBe(LeadStatus.NEW);
+    }
+  });
+
+  it("defaults value to 0 when omitted", () => {
+    const result = leadSchema.safeParse(baseInput);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.value).toBe(0);
+    }
+  });
+
+  it("defaults value to 0 when given an empty string (blank form field)", () => {
+    const result = leadSchema.safeParse({ ...baseInput, value: "" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.value).toBe(0);
+    }
+  });
+
+  it("honors an explicit connectionType/status/value instead of the default", () => {
+    const result = leadSchema.safeParse({
+      ...baseInput,
+      connectionType: ConnectionType.CORPORATE,
+      status: LeadStatus.WON,
+      value: "5000",
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.connectionType).toBe(ConnectionType.CORPORATE);
+      expect(result.data.status).toBe(LeadStatus.WON);
+      expect(result.data.value).toBe(5000);
+    }
+  });
+
+  it("rejects a negative value", () => {
+    const result = leadSchema.safeParse({ ...baseInput, value: "-1" });
+    expect(result.success).toBe(false);
+  });
+
+  it("leaves area/package/salesPersonId/followUpDate/notes undefined when omitted (all optional)", () => {
+    const result = leadSchema.safeParse(baseInput);
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.area).toBeUndefined();
+      expect(result.data.package).toBeUndefined();
+      expect(result.data.salesPersonId).toBeUndefined();
+      expect(result.data.followUpDate).toBeUndefined();
+      expect(result.data.notes).toBeUndefined();
+    }
+  });
+
+  it("treats an empty-string followUpDate (blank date input) as omitted rather than an invalid date", () => {
+    const result = leadSchema.safeParse({ ...baseInput, followUpDate: "" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.followUpDate).toBeUndefined();
+    }
+  });
+
+  it("parses a valid followUpDate string into a Date", () => {
+    const result = leadSchema.safeParse({ ...baseInput, followUpDate: "2026-09-01" });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.followUpDate).toBeInstanceOf(Date);
+    }
+  });
+});
