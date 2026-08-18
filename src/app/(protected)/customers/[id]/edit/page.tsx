@@ -1,6 +1,8 @@
 import { notFound, redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { getScopedCustomerById } from "@/lib/customers/queries";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { updateCustomer } from "../../actions";
 import { CustomerForm } from "../../customer-form";
@@ -8,6 +10,7 @@ import { CustomerForm } from "../../customer-form";
 export default async function EditCustomerPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.CUSTOMERS, "view");
 
   const { id } = await params;
   const [customer, salesPeople] = await Promise.all([

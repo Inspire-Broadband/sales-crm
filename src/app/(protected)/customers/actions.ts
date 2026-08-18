@@ -1,6 +1,8 @@
 "use server";
 
+import { Feature } from "@/generated/prisma/enums";
 import { isUniqueNamePhoneViolation } from "@/lib/customers/prisma-errors";
+import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
 import { customerSchema } from "@/lib/validation/customer";
@@ -10,6 +12,11 @@ import type { CustomerFormState } from "./customer-form-state";
 
 const DUPLICATE_NAME_PHONE_MESSAGE =
   "এই নাম ও ফোন নম্বর দিয়ে আগেই একটা Customer আছে। একই নাম-ফোন দিয়ে দুইবার Customer যোগ করা যাবে না।";
+
+const PERMISSION_ERROR_STATE: CustomerFormState = {
+  error: "এই কাজটি করার permission আপনার নেই।",
+  fieldErrors: {},
+};
 
 function readCustomerFormData(formData: FormData) {
   return {
@@ -59,6 +66,13 @@ export async function createCustomer(
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.CUSTOMERS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return PERMISSION_ERROR_STATE;
+    throw error;
+  }
+
   const parsed = customerSchema.safeParse(readCustomerFormData(formData));
   if (!parsed.success) {
     return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
@@ -102,6 +116,13 @@ export async function updateCustomer(
 ): Promise<CustomerFormState> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.CUSTOMERS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return PERMISSION_ERROR_STATE;
+    throw error;
+  }
 
   const parsed = customerSchema.safeParse(readCustomerFormData(formData));
   if (!parsed.success) {
@@ -156,6 +177,13 @@ export async function updateCustomer(
 export async function deleteCustomer(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.CUSTOMERS, "delete");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/customers");
+    throw error;
+  }
 
   // Scoped the same way as deleteLead: deleteMany only ever matches a row
   // that's already in ctx's scope, so this is a silent no-op (not an

@@ -1,17 +1,20 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import {
   CONNECTION_STATUS_BADGE_CLASSES,
   CONNECTION_STATUS_LABELS,
 } from "@/lib/customers/constants";
 import { listScopedCustomers } from "@/lib/customers/queries";
 import { formatDate, formatMoney } from "@/lib/format";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { DeleteCustomerButton } from "./delete-customer-button";
 
 export default async function CustomersPage() {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.CUSTOMERS, "view");
 
   const customers = await listScopedCustomers(ctx);
 
