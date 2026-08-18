@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { daysLeft } from "./days-left";
+import { todayAsDateInputValue } from "@/lib/format";
 
 const TODAY = "2026-08-18";
 
@@ -25,7 +26,7 @@ describe("daysLeft", () => {
     // Same call, computed with an explicit "today" equal to itself, must
     // always be 0 — a loose sanity check that the default path and the
     // explicit path agree without hard-coding "now" in the test.
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayAsDateInputValue();
     expect(daysLeft(todayIso)).toBe(0);
   });
 

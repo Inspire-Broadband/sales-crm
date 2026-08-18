@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { splitTodayBanner } from "./banner";
+import { todayAsDateInputValue } from "@/lib/format";
 
 const TODAY = "2026-08-18";
 
@@ -63,7 +64,7 @@ describe("splitTodayBanner", () => {
   });
 
   it("defaults `todayIso` to the real current date when omitted", () => {
-    const todayIso = new Date().toISOString().slice(0, 10);
+    const todayIso = todayAsDateInputValue();
     const rows: Row[] = [{ id: "l1", daysLeft: 0, calledOn: todayIso }];
     const { calledToday } = splitTodayBanner(rows);
     expect(calledToday.map((r) => r.id)).toEqual(["l1"]);
