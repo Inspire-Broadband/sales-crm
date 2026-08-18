@@ -3,16 +3,20 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@/generated/prisma/client";
+import { Feature } from "@/generated/prisma/enums";
+import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext } from "@/lib/scope";
 
 /**
  * Add/remove-only CRUD for `Area`/`BoothLocation` (`prisma/schema.prisma`)
  * — reference lists, not row-scoped by sales person (see
- * `@/lib/admin/areas/queries.ts`'s doc comment). No `requirePermission`
- * gating here yet — Task 10 retrofits RBAC (mapped to the `ADMIN_USERS`
- * feature per the plan) onto this route/these actions, same as every other
- * route in this task.
+ * `@/lib/admin/areas/queries.ts`'s doc comment). Gated on `ADMIN_USERS`
+ * (Task 10): the prototype nests Areas/Booths under its "Administration"
+ * section alongside admin-user management, and the plan's Task 10 bullet
+ * says exactly this — "use `ADMIN_USERS` permission for the Areas/Booths
+ * admin page since the prototype nests it under Administration" — so this
+ * reuses that feature rather than adding an eleventh `Feature` enum value.
  *
  * Mirrors the prototype's `addArea`/`deleteArea`/`addBooth`/`deleteBooth`
  * (`reference/inspire-broadband-crm.html`, ~line 1042): a duplicate add is
@@ -32,6 +36,13 @@ export async function addArea(formData: FormData): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.ADMIN_USERS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/admin/areas");
+    throw error;
+  }
+
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return;
 
@@ -48,6 +59,13 @@ export async function deleteArea(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
 
+  try {
+    requirePermission(ctx, Feature.ADMIN_USERS, "delete");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/admin/areas");
+    throw error;
+  }
+
   await prisma.area.deleteMany({ where: { id } });
   revalidatePath("/admin/areas");
 }
@@ -55,6 +73,13 @@ export async function deleteArea(id: string): Promise<void> {
 export async function addBoothLocation(formData: FormData): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.ADMIN_USERS, "write");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/admin/areas");
+    throw error;
+  }
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return;
@@ -71,6 +96,13 @@ export async function addBoothLocation(formData: FormData): Promise<void> {
 export async function deleteBoothLocation(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+
+  try {
+    requirePermission(ctx, Feature.ADMIN_USERS, "delete");
+  } catch (error) {
+    if (error instanceof ForbiddenError) redirect("/admin/areas");
+    throw error;
+  }
 
   await prisma.boothLocation.deleteMany({ where: { id } });
   revalidatePath("/admin/areas");

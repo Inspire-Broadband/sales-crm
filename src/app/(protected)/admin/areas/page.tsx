@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import { listAreas, listBoothLocations } from "@/lib/admin/areas/queries";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { addArea, addBoothLocation, deleteArea, deleteBoothLocation } from "./actions";
 import { AddReferenceItemForm } from "./add-reference-item-form";
@@ -16,12 +18,13 @@ const chipClass =
  * `renderAreas()` (`reference/inspire-broadband-crm.html`, ~line 1617) —
  * two side-by-side panels, no edit, just add/delete chips.
  *
- * No `requirePermission` gating yet — Task 10's job (maps this route to
- * the `ADMIN_USERS` feature per the plan).
+ * Gated on `Feature.ADMIN_USERS` (Task 10) — see `./actions.ts`'s doc
+ * comment for why Areas/Booths reuses that feature instead of its own.
  */
 export default async function AreasAdminPage() {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.ADMIN_USERS, "view");
 
   const [areas, boothLocations] = await Promise.all([listAreas(), listBoothLocations()]);
 
