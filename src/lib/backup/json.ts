@@ -1,0 +1,445 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { ConnectionStatus, ConnectionType, Feature, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { hashPassword } from "@/lib/auth/password";
+import { prisma } from "@/lib/prisma";
+
+/**
+ * Whole-database JSON backup/restore (Task 12).
+ *
+ * Unlike `@/lib/excel/export.ts` (scoped per-user, `Feature.EXPORT_IMPORT`),
+ * this is a full, unscoped snapshot of every table — every salesperson's
+ * data, every User account, every Role/Permission row. That's a
+ * meaningfully more sensitive capability than "export my own Leads to a
+ * spreadsheet", so it's gated on `Feature.ADMIN_USERS` rather than
+ * `Feature.EXPORT_IMPORT`: per `prisma/seed-data.ts`'s `buildRoleDefinitions`,
+ * `EXPORT_IMPORT` is granted to both the seeded Admin *and* Manager roles,
+ * while `ADMIN_USERS` is Admin-only. A whole-org data dump (and, worse, a
+ * restore that wipes and replaces every table) should require the
+ * strictly-narrower gate, not the one Managers already have for their own
+ * spreadsheet exports. `ADMIN_USERS` is a slight naming mismatch ("backup
+ * the whole DB" isn't literally "manage Users"), but it's the only one of
+ * the two seeded-Admin-only features that fits an "admin operations"
+ * capability rather than the User-management screen specifically — see
+ * task-12-report.md for the full reasoning.
+ *
+ * Like `buildExcelWorkbook`, this module does no permission-checking
+ * itself — that's the two Route Handlers' job
+ * (`src/app/api/backup/route.ts`, `src/app/api/backup/restore/route.ts`),
+ * matching the split every other `queries.ts`/`reports.ts` module in this
+ * app already uses.
+ */
+
+// ---------------------------------------------------------------------------
+// Backup document shape (Zod) — the restore-side contract validated BEFORE
+// any database write.
+// ---------------------------------------------------------------------------
+
+const roleSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: z.coerce.date(),
+});
+
+const permissionSchema = z.object({
+  id: z.string(),
+  roleId: z.string(),
+  feature: z.enum(Feature),
+  view: z.boolean(),
+  read: z.boolean(),
+  write: z.boolean(),
+  delete: z.boolean(),
+});
+
+const areaSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const boothLocationSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const salesPersonSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string().nullable(),
+  createdAt: z.coerce.date(),
+});
+
+const salesTargetSchema = z.object({
+  id: z.string(),
+  salesPersonId: z.string(),
+  month: z.string(),
+  targetAmount: z.number().int(),
+});
+
+const leadSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  area: z.string().nullable(),
+  package: z.string().nullable(),
+  source: z.enum(LeadSource),
+  boothLocation: z.string().nullable(),
+  connectionType: z.enum(ConnectionType),
+  salesPersonId: z.string().nullable(),
+  status: z.enum(LeadStatus),
+  followUpDate: z.coerce.date().nullable(),
+  calledOn: z.coerce.date().nullable(),
+  value: z.number().int(),
+  entryDate: z.coerce.date(),
+  notes: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+
+const followUpEventSchema = z.object({
+  id: z.string(),
+  leadId: z.string(),
+  date: z.coerce.date(),
+  setOn: z.coerce.date(),
+  note: z.string().nullable(),
+});
+
+const customerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  phone: z.string(),
+  area: z.string().nullable(),
+  package: z.string().nullable(),
+  connectionType: z.enum(ConnectionType),
+  bill: z.number().int(),
+  salesPersonId: z.string().nullable(),
+  joinDate: z.coerce.date(),
+  connStatus: z.enum(ConnectionStatus),
+  notes: z.string().nullable(),
+  sourceLeadId: z.string().nullable(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+
+/**
+ * Deliberately has NO `passwordHash` field — `exportFullBackup` never reads
+ * it out of the database in the first place (see its `select` below), so a
+ * downloaded backup file can never leak a credential, however it's later
+ * stored/shared/lost. `restoreFromBackup` compensates on the way back in —
+ * see its doc comment.
+ */
+const userSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  username: z.string(),
+  roleId: z.string(),
+  linkedSalesPersonId: z.string().nullable(),
+  mustChangePassword: z.boolean(),
+  createdAt: z.coerce.date(),
+});
+
+export const BACKUP_VERSION = 1;
+
+export const fullBackupSchema = z.object({
+  version: z.literal(BACKUP_VERSION),
+  exportedAt: z.coerce.date(),
+  roles: z.array(roleSchema),
+  permissions: z.array(permissionSchema),
+  areas: z.array(areaSchema),
+  boothLocations: z.array(boothLocationSchema),
+  salesPeople: z.array(salesPersonSchema),
+  salesTargets: z.array(salesTargetSchema),
+  leads: z.array(leadSchema),
+  followUpEvents: z.array(followUpEventSchema),
+  customers: z.array(customerSchema),
+  users: z.array(userSchema),
+});
+
+export type FullBackup = z.infer<typeof fullBackupSchema>;
+
+type RoleRow = z.infer<typeof roleSchema>;
+type PermissionRow = z.infer<typeof permissionSchema>;
+type AreaRow = z.infer<typeof areaSchema>;
+type BoothLocationRow = z.infer<typeof boothLocationSchema>;
+type SalesPersonRow = z.infer<typeof salesPersonSchema>;
+type SalesTargetRow = z.infer<typeof salesTargetSchema>;
+type LeadRow = z.infer<typeof leadSchema>;
+type FollowUpEventRow = z.infer<typeof followUpEventSchema>;
+type CustomerRow = z.infer<typeof customerSchema>;
+type UserRow = z.infer<typeof userSchema>;
+
+// ---------------------------------------------------------------------------
+// Injectable DB seam
+// ---------------------------------------------------------------------------
+
+/**
+ * The subset of a Prisma client (or `prisma.$transaction`'s `tx`) this
+ * module needs — same dependency-injection pattern as `AchievementDb`
+ * (`@/lib/reporting/achievement.ts`) and `ConvertLeadToCustomerDb`
+ * (`@/lib/customers/convert-lead-to-customer.ts`), but load-bearing here
+ * for a different reason than usual: `restoreFromBackup`'s job is to
+ * **delete every row in every one of these tables**, so
+ * `backup.test.ts`'s round-trip test injects a small in-memory fake rather
+ * than pointing this at the real (possibly shared, possibly holding real
+ * dev/seed data) database the rest of this app's integration tests run
+ * against. A real Prisma client (or transaction client) satisfies this
+ * interface structurally, so no adapting is needed at the real call sites
+ * (the two Route Handlers under `src/app/api/backup/`).
+ */
+export interface BackupDb {
+  role: {
+    findMany: () => Promise<RoleRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: RoleRow[] }) => Promise<unknown>;
+  };
+  permission: {
+    findMany: () => Promise<PermissionRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: PermissionRow[] }) => Promise<unknown>;
+  };
+  area: {
+    findMany: () => Promise<AreaRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: AreaRow[] }) => Promise<unknown>;
+  };
+  boothLocation: {
+    findMany: () => Promise<BoothLocationRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: BoothLocationRow[] }) => Promise<unknown>;
+  };
+  salesPerson: {
+    findMany: () => Promise<SalesPersonRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: SalesPersonRow[] }) => Promise<unknown>;
+  };
+  salesTarget: {
+    findMany: () => Promise<SalesTargetRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: SalesTargetRow[] }) => Promise<unknown>;
+  };
+  lead: {
+    findMany: () => Promise<LeadRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: LeadRow[] }) => Promise<unknown>;
+  };
+  followUpEvent: {
+    findMany: () => Promise<FollowUpEventRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: FollowUpEventRow[] }) => Promise<unknown>;
+  };
+  customer: {
+    findMany: () => Promise<CustomerRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: CustomerRow[] }) => Promise<unknown>;
+  };
+  user: {
+    findMany: (args: { select: Record<string, true> }) => Promise<UserRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: (UserRow & { passwordHash: string; mustChangePassword: boolean })[] }) => Promise<unknown>;
+  };
+  $transaction: <T>(fn: (tx: BackupDb) => Promise<T>) => Promise<T>;
+}
+
+const defaultBackupDb: BackupDb = prisma as unknown as BackupDb;
+
+// ---------------------------------------------------------------------------
+// Export
+// ---------------------------------------------------------------------------
+
+/**
+ * Serializes every table to one JSON document. Unscoped by design (a
+ * backup is a whole-system snapshot, not a per-user export) — callers must
+ * gate this behind `Feature.ADMIN_USERS` (see module doc comment above).
+ *
+ * `users` is fetched with an explicit `select` that omits `passwordHash` —
+ * not a post-hoc `delete` on a fetched object, so the hash is never even
+ * pulled out of Postgres into this process for a backup.
+ *
+ * `db` defaults to the real Prisma client; every production call site
+ * calls `exportFullBackup()` with no arguments. Tests pass an in-memory
+ * fake — see `BackupDb`'s doc comment for why that matters more here than
+ * for a typical DI seam in this codebase.
+ */
+export async function exportFullBackup(db: BackupDb = defaultBackupDb): Promise<FullBackup> {
+  const [
+    roles,
+    permissions,
+    areas,
+    boothLocations,
+    salesPeople,
+    salesTargets,
+    leads,
+    followUpEvents,
+    customers,
+    users,
+  ] = await Promise.all([
+    db.role.findMany(),
+    db.permission.findMany(),
+    db.area.findMany(),
+    db.boothLocation.findMany(),
+    db.salesPerson.findMany(),
+    db.salesTarget.findMany(),
+    db.lead.findMany(),
+    db.followUpEvent.findMany(),
+    db.customer.findMany(),
+    db.user.findMany({
+      select: {
+        id: true,
+        name: true,
+        username: true,
+        roleId: true,
+        linkedSalesPersonId: true,
+        mustChangePassword: true,
+        createdAt: true,
+      },
+    }),
+  ]);
+
+  return {
+    version: BACKUP_VERSION,
+    exportedAt: new Date(),
+    roles,
+    permissions,
+    areas,
+    boothLocations,
+    salesPeople,
+    salesTargets,
+    leads,
+    followUpEvents,
+    customers,
+    users,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Restore
+// ---------------------------------------------------------------------------
+
+export type RestoreResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * A single unusable placeholder `passwordHash`, shared by every restored
+ * User — computed once per `restoreFromBackup` call (not once per user)
+ * since `bcrypt` hashing is deliberately slow (~10 rounds, see
+ * `@/lib/auth/password.ts`) and there is no meaningful security benefit to
+ * N distinct-but-equally-unusable hashes: nobody knows the random
+ * plaintext behind any of them, and every restored account is forced
+ * through `mustChangePassword` before it can be used again regardless.
+ */
+async function placeholderPasswordHash(): Promise<string> {
+  return hashPassword(randomUUID());
+}
+
+/**
+ * Restores every table from a backup document produced by
+ * `exportFullBackup`, inside one transaction: validates `json` against
+ * `fullBackupSchema` FIRST (rejecting malformed input with `{ ok: false }`
+ * before touching the database at all — no partial apply-then-fail), then
+ * clears and reloads every table.
+ *
+ * ## id preservation, not regeneration
+ *
+ * Every id in the restored document is written back *exactly as stored* —
+ * `Lead.id`, `SalesPerson.id`, `Role.id`, etc. are never regenerated. This
+ * is a deliberate choice, not an oversight:
+ *
+ * - This is a **full-system snapshot/restore**, not a partial import merged
+ *   into existing data. The whole document is internally
+ *   foreign-key-consistent by construction (it was dumped straight out of
+ *   a single consistent database state) — `Lead.salesPersonId`,
+ *   `Customer.sourceLeadId`, `User.roleId`, `Permission.roleId`, etc. all
+ *   already point at ids that exist elsewhere in the *same* document.
+ *   Preserving ids verbatim preserves every one of those relationships for
+ *   free; regenerating ids would require building an old-id → new-id
+ *   remapping table for all nine tables and rewriting every foreign key
+ *   reference through it — real complexity bought for zero benefit here,
+ *   since (unlike an "import a spreadsheet into an existing DB" feature,
+ *   which this app deliberately does NOT have — see the plan's "no
+ *   general-purpose import" constraint) there is no *other* pre-existing
+ *   data this restore needs to avoid colliding with. The tables are wiped
+ *   first specifically so id collision is a non-issue.
+ * - ids are `cuid()` strings, not auto-increment integers, so there's no
+ *   database sequence to reset/reseed after re-inserting explicit ids
+ *   (the one wrinkle that usually makes "preserve ids on restore" tricky).
+ * - Preserving ids also means a restored system's URLs/bookmarks/external
+ *   references to a specific Lead or Customer by id keep working — a
+ *   restore is meant to put the system back exactly as it was, including
+ *   identity, not spin up a same-content-but-different-identity copy.
+ *
+ * ## Users: never restore `passwordHash`
+ *
+ * `exportFullBackup` never includes `passwordHash` in the backup (see
+ * `userSchema` above), so it isn't available to restore even if this
+ * function wanted to reuse it. Every restored `User` instead gets a fresh,
+ * random, unusable placeholder hash (`placeholderPasswordHash`) and
+ * `mustChangePassword: true` forced on — the same "admin reset a
+ * password" convention `@/lib/admin-users/queries.ts`'s `updateUser`
+ * already uses. **This means every account is locked out of logging in
+ * with its old password immediately after a restore** — an Admin must
+ * reset each one's password via Admin → Users afterward. That's the
+ * necessary cost of the "never let a downloadable backup file carry a
+ * credential" rule; see task-12-report.md for confirmation this is the
+ * intended tradeoff, not a bug.
+ *
+ * ## Delete/insert ordering
+ *
+ * Deletes run child-table-first, inserts run parent-table-first — by hand,
+ * not relying on `onDelete: Cascade` (only some of this schema's relations
+ * specify it), so this is correct regardless of each relation's configured
+ * referential action:
+ *
+ * delete:  User → Customer → FollowUpEvent → Lead → SalesTarget →
+ *          Permission → SalesPerson → Role → BoothLocation → Area
+ * insert:  Role → Permission → Area → BoothLocation → SalesPerson →
+ *          SalesTarget → Lead → FollowUpEvent → Customer → User
+ *
+ * `db` defaults to the real Prisma client; every production call site
+ * calls `restoreFromBackup(json)` with no second argument. Tests pass an
+ * in-memory fake (see `BackupDb`'s doc comment) precisely so a round-trip
+ * test can exercise this table-wiping logic without wiping a real,
+ * possibly-shared database.
+ */
+export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBackupDb): Promise<RestoreResult> {
+  const parsed = fullBackupSchema.safeParse(json);
+  if (!parsed.success) {
+    return { ok: false, error: `Invalid backup file: ${parsed.error.message}` };
+  }
+  const data = parsed.data;
+
+  const placeholderHash = await placeholderPasswordHash();
+
+  await db.$transaction(async (tx) => {
+    // --- clear: children before parents -------------------------------
+    await tx.user.deleteMany({});
+    await tx.customer.deleteMany({});
+    await tx.followUpEvent.deleteMany({});
+    await tx.lead.deleteMany({});
+    await tx.salesTarget.deleteMany({});
+    await tx.permission.deleteMany({});
+    await tx.salesPerson.deleteMany({});
+    await tx.role.deleteMany({});
+    await tx.boothLocation.deleteMany({});
+    await tx.area.deleteMany({});
+
+    // --- reload: parents before children -------------------------------
+    if (data.roles.length > 0) await tx.role.createMany({ data: data.roles });
+    if (data.permissions.length > 0) await tx.permission.createMany({ data: data.permissions });
+    if (data.areas.length > 0) await tx.area.createMany({ data: data.areas });
+    if (data.boothLocations.length > 0) await tx.boothLocation.createMany({ data: data.boothLocations });
+    if (data.salesPeople.length > 0) await tx.salesPerson.createMany({ data: data.salesPeople });
+    if (data.salesTargets.length > 0) await tx.salesTarget.createMany({ data: data.salesTargets });
+    if (data.leads.length > 0) await tx.lead.createMany({ data: data.leads });
+    if (data.followUpEvents.length > 0) await tx.followUpEvent.createMany({ data: data.followUpEvents });
+    if (data.customers.length > 0) await tx.customer.createMany({ data: data.customers });
+    if (data.users.length > 0) {
+      await tx.user.createMany({
+        data: data.users.map((user) => ({
+          ...user,
+          passwordHash: placeholderHash,
+          mustChangePassword: true,
+        })),
+      });
+    }
+  });
+
+  return { ok: true };
+}
