@@ -1,6 +1,7 @@
 "use server";
 
-import { LeadSource } from "@/generated/prisma/enums";
+import { LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { convertLeadToCustomerIfWon } from "@/lib/customers/convert-lead-to-customer";
 import { isUniquePhoneViolation } from "@/lib/leads/prisma-errors";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
@@ -106,12 +107,13 @@ export async function createLead(
  * Bind the lead id first (`updateLead.bind(null, id)`) so the resulting
  * function matches `useActionState`'s `(prevState, formData)` signature.
  *
- * Status is just another field here — this task allows setting `status` to
- * `WON` but does **not** trigger the Won→Customer auto-conversion (that's
- * Task 7). The extension point for that side effect is right after the
- * scoped `updateMany` below succeeds and `data.status === LeadStatus.WON`:
- * Task 7 should wrap that check-then-create in `prisma.$transaction`
- * alongside (or replacing) the plain update.
+ * Status is just another field here, but a status change that results in
+ * `WON` also triggers the Task 7 Won→Customer auto-conversion
+ * (`convertLeadToCustomerIfWon`, `@/lib/customers/convert-lead-to-customer`)
+ * — run inside the same `prisma.$transaction` as the lead update itself, so
+ * the conversion's check-then-create can't observe a lead update that later
+ * rolls back, and so its own race-closing behavior (see that function's
+ * doc comment) applies atomically alongside the update.
  */
 export async function updateLead(
   id: string,
@@ -126,30 +128,52 @@ export async function updateLead(
     return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
   }
   const data = parsed.data;
+  const salesPersonId = resolveSalesPersonId(ctx, data.salesPersonId);
 
   let result;
   try {
-    result = await prisma.lead.updateMany({
-      // Scoped: a linked Sales Agent's updateMany only ever matches rows
-      // that are already theirs, so attempting to edit another agent's
-      // lead (e.g. by guessing/crafting an id) silently matches zero rows
-      // instead of mutating someone else's data.
-      where: { id, ...getScopedWhere(ctx) },
-      data: {
-        name: data.name,
-        phone: data.phone,
-        area: data.area ?? null,
-        package: data.package ?? null,
-        source: data.source,
-        boothLocation: data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
-        connectionType: data.connectionType,
-        salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
-        status: data.status,
-        followUpDate: data.followUpDate ?? null,
-        entryDate: data.entryDate,
-        value: data.value,
-        notes: data.notes ?? null,
-      },
+    result = await prisma.$transaction(async (tx) => {
+      const updateResult = await tx.lead.updateMany({
+        // Scoped: a linked Sales Agent's updateMany only ever matches rows
+        // that are already theirs, so attempting to edit another agent's
+        // lead (e.g. by guessing/crafting an id) silently matches zero rows
+        // instead of mutating someone else's data.
+        where: { id, ...getScopedWhere(ctx) },
+        data: {
+          name: data.name,
+          phone: data.phone,
+          area: data.area ?? null,
+          package: data.package ?? null,
+          source: data.source,
+          boothLocation:
+            data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
+          connectionType: data.connectionType,
+          salesPersonId,
+          status: data.status,
+          followUpDate: data.followUpDate ?? null,
+          entryDate: data.entryDate,
+          value: data.value,
+          notes: data.notes ?? null,
+        },
+      });
+
+      // Only convert when the update actually matched a row in ctx's scope
+      // — an out-of-scope/nonexistent id (updateResult.count === 0) should
+      // never create a Customer.
+      if (updateResult.count > 0) {
+        await convertLeadToCustomerIfWon(tx, {
+          id,
+          name: data.name,
+          phone: data.phone,
+          area: data.area ?? null,
+          package: data.package ?? null,
+          connectionType: data.connectionType,
+          salesPersonId,
+          status: data.status,
+        });
+      }
+
+      return updateResult;
     });
   } catch (error) {
     if (isUniquePhoneViolation(error)) {
@@ -166,6 +190,9 @@ export async function updateLead(
   }
 
   revalidatePath("/leads");
+  if (data.status === LeadStatus.WON) {
+    revalidatePath("/customers");
+  }
   redirect("/leads");
 }
 
