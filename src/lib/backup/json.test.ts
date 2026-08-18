@@ -307,4 +307,33 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     const result = await restoreFromBackup("not a backup document at all", db);
     expect(result.ok).toBe(false);
   });
+
+  it("catches a DB-level failure inside the transaction (e.g. a Postgres FK violation Zod's per-table shape check can't see) and reports it cleanly, instead of throwing out of the Route Handler", async () => {
+    const { db, models } = createFakeBackupDb();
+    seedFixture(models);
+
+    // `fullBackupSchema` validates each table's shape/types, but not
+    // cross-table referential integrity — a schema-valid document with a
+    // `Customer.sourceLeadId` pointing at a Lead id that doesn't actually
+    // exist in the same document's `leads` array would only be caught by
+    // Postgres's real FK constraint once `customer.createMany` actually
+    // runs. Simulated here by making the fake's `customer.createMany`
+    // throw, the same way a rejected FK constraint would surface from a
+    // real `tx.customer.createMany` call.
+    const originalCreateMany = models.customer.api.createMany;
+    models.customer.api.createMany = async () => {
+      throw new Error('insert or update on table "Customer" violates foreign key constraint');
+    };
+
+    const backup = await exportFullBackup(db);
+    const result = await restoreFromBackup(throughJson(backup), db);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("Restore failed and was rolled back");
+      expect(result.error).toContain("foreign key constraint");
+    }
+
+    models.customer.api.createMany = originalCreateMany;
+  });
 });

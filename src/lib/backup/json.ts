@@ -236,8 +236,22 @@ export interface BackupDb {
     deleteMany: (args: object) => Promise<unknown>;
     createMany: (args: { data: (UserRow & { passwordHash: string; mustChangePassword: boolean })[] }) => Promise<unknown>;
   };
-  $transaction: <T>(fn: (tx: BackupDb) => Promise<T>) => Promise<T>;
+  $transaction: <T>(fn: (tx: BackupDb) => Promise<T>, options?: { timeout?: number; maxWait?: number }) => Promise<T>;
 }
+
+/**
+ * Generous override for Prisma's default interactive-transaction
+ * `timeout` (5000ms — see `@prisma/client`'s `TransactionOptions`).
+ * `restoreFromBackup`'s transaction does up to 10 sequential
+ * `deleteMany`s followed by up to 10 sequential `createMany`s, each a
+ * separate round trip — trivial against `json.test.ts`'s tiny fixture,
+ * but the default 5s budget is a real risk once this runs against a
+ * production-scale database (thousands of Leads/Customers/
+ * FollowUpEvents). 60s is deliberately generous rather than tuned to a
+ * measured worst case, since a slow-but-successful restore is vastly
+ * preferable to one that aborts partway through purely on a clock.
+ */
+const RESTORE_TRANSACTION_TIMEOUT_MS = 60_000;
 
 const defaultBackupDb: BackupDb = prisma as unknown as BackupDb;
 
@@ -407,39 +421,58 @@ export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBac
 
   const placeholderHash = await placeholderPasswordHash();
 
-  await db.$transaction(async (tx) => {
-    // --- clear: children before parents -------------------------------
-    await tx.user.deleteMany({});
-    await tx.customer.deleteMany({});
-    await tx.followUpEvent.deleteMany({});
-    await tx.lead.deleteMany({});
-    await tx.salesTarget.deleteMany({});
-    await tx.permission.deleteMany({});
-    await tx.salesPerson.deleteMany({});
-    await tx.role.deleteMany({});
-    await tx.boothLocation.deleteMany({});
-    await tx.area.deleteMany({});
+  try {
+    await db.$transaction(
+      async (tx) => {
+        // --- clear: children before parents -----------------------------
+        await tx.user.deleteMany({});
+        await tx.customer.deleteMany({});
+        await tx.followUpEvent.deleteMany({});
+        await tx.lead.deleteMany({});
+        await tx.salesTarget.deleteMany({});
+        await tx.permission.deleteMany({});
+        await tx.salesPerson.deleteMany({});
+        await tx.role.deleteMany({});
+        await tx.boothLocation.deleteMany({});
+        await tx.area.deleteMany({});
 
-    // --- reload: parents before children -------------------------------
-    if (data.roles.length > 0) await tx.role.createMany({ data: data.roles });
-    if (data.permissions.length > 0) await tx.permission.createMany({ data: data.permissions });
-    if (data.areas.length > 0) await tx.area.createMany({ data: data.areas });
-    if (data.boothLocations.length > 0) await tx.boothLocation.createMany({ data: data.boothLocations });
-    if (data.salesPeople.length > 0) await tx.salesPerson.createMany({ data: data.salesPeople });
-    if (data.salesTargets.length > 0) await tx.salesTarget.createMany({ data: data.salesTargets });
-    if (data.leads.length > 0) await tx.lead.createMany({ data: data.leads });
-    if (data.followUpEvents.length > 0) await tx.followUpEvent.createMany({ data: data.followUpEvents });
-    if (data.customers.length > 0) await tx.customer.createMany({ data: data.customers });
-    if (data.users.length > 0) {
-      await tx.user.createMany({
-        data: data.users.map((user) => ({
-          ...user,
-          passwordHash: placeholderHash,
-          mustChangePassword: true,
-        })),
-      });
-    }
-  });
+        // --- reload: parents before children ------------------------------
+        if (data.roles.length > 0) await tx.role.createMany({ data: data.roles });
+        if (data.permissions.length > 0) await tx.permission.createMany({ data: data.permissions });
+        if (data.areas.length > 0) await tx.area.createMany({ data: data.areas });
+        if (data.boothLocations.length > 0) await tx.boothLocation.createMany({ data: data.boothLocations });
+        if (data.salesPeople.length > 0) await tx.salesPerson.createMany({ data: data.salesPeople });
+        if (data.salesTargets.length > 0) await tx.salesTarget.createMany({ data: data.salesTargets });
+        if (data.leads.length > 0) await tx.lead.createMany({ data: data.leads });
+        if (data.followUpEvents.length > 0) await tx.followUpEvent.createMany({ data: data.followUpEvents });
+        if (data.customers.length > 0) await tx.customer.createMany({ data: data.customers });
+        if (data.users.length > 0) {
+          await tx.user.createMany({
+            data: data.users.map((user) => ({
+              ...user,
+              passwordHash: placeholderHash,
+              mustChangePassword: true,
+            })),
+          });
+        }
+      },
+      { timeout: RESTORE_TRANSACTION_TIMEOUT_MS },
+    );
+  } catch (error) {
+    // `fullBackupSchema` validates each table's shape/types, but not
+    // cross-table referential integrity (e.g. a `User.roleId` that
+    // doesn't match any `id` in `roles`) — a schema-valid-but-corrupted
+    // document can still fail here on a real Postgres FK constraint, or
+    // hit the transaction timeout above. Either way Postgres/Prisma has
+    // already rolled the whole transaction back (no partial apply — every
+    // `deleteMany`/`createMany` above ran inside the same transaction), so
+    // this is exactly as safe as the pre-write Zod rejection above; it
+    // just couldn't be caught until the database saw the actual rows.
+    // Reported the same clean `{ ok: false }` way rather than left to
+    // propagate as an uncaught 500 out of the Route Handler.
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Restore failed and was rolled back: ${message}` };
+  }
 
   return { ok: true };
 }
