@@ -125,4 +125,58 @@ describe("requirePermission", () => {
     );
     expect(() => requirePermission(manager, Feature.LEADS, "delete")).not.toThrow();
   });
+
+  /**
+   * Task 10 item 5's literal requirement: a Sales-Agent-role context
+   * linked to a SalesPerson, exercised through `requirePermission` (not
+   * just `hasPermission`, which the "Sales Agent" `describe` block above
+   * already covers) for every feature the brief names, plus the LEADS
+   * write/delete asymmetry a linked agent actually relies on day to day
+   * (write their own leads, never delete one).
+   */
+  describe("Sales Agent (linked to a SalesPerson) — RBAC retrofit target features", () => {
+    const salesAgent = contextForRole(ROLE_NAMES.SALES_AGENT, {
+      linkedSalesPersonId: "sp-a",
+    });
+
+    it("throws for TEAM (view, and every other action)", () => {
+      for (const action of ["view", "read", "write", "delete"] as const) {
+        expect(() => requirePermission(salesAgent, Feature.TEAM, action)).toThrow(ForbiddenError);
+      }
+    });
+
+    it("throws for REPORT", () => {
+      for (const action of ["view", "read", "write", "delete"] as const) {
+        expect(() => requirePermission(salesAgent, Feature.REPORT, action)).toThrow(
+          ForbiddenError,
+        );
+      }
+    });
+
+    it("throws for ADMIN_USERS", () => {
+      for (const action of ["view", "read", "write", "delete"] as const) {
+        expect(() => requirePermission(salesAgent, Feature.ADMIN_USERS, action)).toThrow(
+          ForbiddenError,
+        );
+      }
+    });
+
+    it("throws for ROLE_MANAGEMENT", () => {
+      for (const action of ["view", "read", "write", "delete"] as const) {
+        expect(() => requirePermission(salesAgent, Feature.ROLE_MANAGEMENT, action)).toThrow(
+          ForbiddenError,
+        );
+      }
+    });
+
+    it("throws for LEADS delete", () => {
+      expect(() => requirePermission(salesAgent, Feature.LEADS, "delete")).toThrow(
+        ForbiddenError,
+      );
+    });
+
+    it("does NOT throw for LEADS write — a linked agent can still create/update their own leads", () => {
+      expect(() => requirePermission(salesAgent, Feature.LEADS, "write")).not.toThrow();
+    });
+  });
 });
