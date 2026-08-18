@@ -27,7 +27,52 @@
   --color-green: #2e8b57;
   --color-green-tint: #e4f3e9;
 
-  --color-muted: #6d7690;
+  /*
+   * Task 13 contrast fix. The prototype's `--muted` was #6D7690, which
+   * scores only 4.26:1 against --paper (#FAF8F2) — below the WCAG 2.1 AA
+   * 4.5:1 floor for normal-size text, and --muted is used almost entirely
+   * for small (12-13px) secondary text on the paper background. Darkening
+   * every channel by 8/255 (109,118,144 -> 101,110,136) keeps the hue and
+   * the "recedes behind --ink" relationship intact while raising the ratio
+   * to 4.78:1 vs --paper and 5.07:1 vs --card (#FFFFFF). Every other token
+   * is unchanged from Task 1.
+   */
+  --color-muted: #656e88;
+
+  /*
+   * Type scale (Task 13). The prototype scattered 11 / 11.5 / 12 / 12.5 /
+   * 13 / 13.5 / 14 / 16 / 21 / 24 / 30px across its stylesheet; this
+   * collapses that into one 7-step scale that every page uses through the
+   * normal Tailwind `text-*` utilities. Base stays at the prototype's 14px
+   * body size, so the app still reads at the same density.
+   */
+  --text-xs: 12px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14px;
+  --text-base--line-height: 1.55;
+  --text-lg: 16px;
+  --text-lg--line-height: 1.5;
+  --text-xl: 20px;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 1.3;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 1.2;
+
+  /*
+   * Font stacks. The `--font-*` custom properties are injected onto <html>
+   * by `next/font/local` (see src/app/fonts.ts) — since <html> *is*
+   * `:root`, where Tailwind emits these theme variables, `var()` resolves
+   * against them at runtime. Noto Sans Bengali always sits *after* the
+   * Latin face so Bengali codepoints fall through to it (the prototype's
+   * `'Inter','Noto Sans Bengali',sans-serif` behaviour).
+   */
+  --font-sans:
+    var(--font-inter), var(--font-noto-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-display:
+    var(--font-space-grotesk), var(--font-noto-bengali), ui-sans-serif, system-ui, sans-serif;
 
   /* Prototype's shared corner radius; overrides the bare `rounded` utility
      below (Tailwind v4 no longer keys the unsuffixed utility off the theme
@@ -47,5 +92,34 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), "Inter", "Noto Sans Bengali", sans-serif;
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  line-height: var(--text-base--line-height);
+}
+
+/*
+ * The prototype set `h1,h2,h3,.brand { font-family:'Space Grotesk' }`
+ * globally. Keeping that as a base rule means page authors get the display
+ * face for free instead of having to remember `font-display` on every
+ * heading; anything that needs the UI face back can still say `font-sans`.
+ */
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+}
+
+::selection {
+  background: var(--color-signal-tint);
+}
+
+/*
+ * Shared focus-visible treatment. Several earlier tasks used
+ * `outline-none focus:border-signal` on inputs, which removes the only
+ * keyboard affordance some controls have; this restores a consistent,
+ * clearly visible ring app-wide for anything reached by keyboard.
+ */
+:focus-visible {
+  outline: 2px solid var(--color-signal);
+  outline-offset: 2px;
 }
