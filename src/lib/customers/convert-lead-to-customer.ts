@@ -1,5 +1,5 @@
 import { ConnectionStatus, type ConnectionType, LeadStatus } from "@/generated/prisma/enums";
-import { isUniqueSourceLeadIdViolation } from "./prisma-errors";
+import { isUniqueNamePhoneViolation, isUniqueSourceLeadIdViolation } from "./prisma-errors";
 
 /** The subset of a (just-updated) `Lead`'s fields this conversion needs. */
 export interface LeadForConversion {
@@ -73,17 +73,24 @@ export type ConvertLeadToCustomerResult =
  * `prisma.$transaction`, but a transaction alone doesn't serialize two
  * *concurrent* transactions' check-then-insert against each other under
  * Postgres's default Read Committed isolation — both could pass the
- * `findFirst` before either commits its `create`. What actually closes the
- * "double-mark-the-same-lead-Won" race is `Customer.sourceLeadId` being
- * `@unique` (`prisma/schema.prisma`): the loser's `create` fails at the
- * database with a P2002 violation on `sourceLeadId`, which is caught here
- * and treated as `{ created: false, reason: "lost-race" }` rather than
- * rethrown — the winner's Customer row is the one that sticks, and the
- * loser's transaction still commits (the Lead status update it's paired
- * with is unaffected). This does not close the (rarer, out-of-scope-for-
- * this-task) race between two *different* leads that happen to share the
- * same name+phone — that's the accepted gap `Customer.phone` having no
- * unique constraint already implies.
+ * `findFirst` before either commits its `create`. Two different races are
+ * closed at the database level, not by the `findFirst` pre-check alone:
+ *
+ * 1. Two concurrent "mark Won" transactions on the *same* Lead: closed by
+ *    `Customer.sourceLeadId` being `@unique` (`prisma/schema.prisma`) — the
+ *    loser's `create` fails with a P2002 on `sourceLeadId`
+ *    (`isUniqueSourceLeadIdViolation`).
+ * 2. Two concurrent "mark Won" transactions on *different* Leads that
+ *    happen to share the same `name`+`phone`: closed by
+ *    `@@unique([name, phone])` on `Customer` — the loser's `create` fails
+ *    with a P2002 on the compound `(name, phone)` constraint
+ *    (`isUniqueNamePhoneViolation`).
+ *
+ * Either violation is caught below and treated as
+ * `{ created: false, reason: "lost-race" }` rather than rethrown — the
+ * winner's Customer row is the one that sticks, and the loser's
+ * transaction still commits (the Lead status update it's paired with is
+ * unaffected).
  */
 export async function convertLeadToCustomerIfWon(
   db: ConvertLeadToCustomerDb,
@@ -118,7 +125,7 @@ export async function convertLeadToCustomerIfWon(
       },
     });
   } catch (error) {
-    if (isUniqueSourceLeadIdViolation(error)) {
+    if (isUniqueSourceLeadIdViolation(error) || isUniqueNamePhoneViolation(error)) {
       return { created: false, reason: "lost-race" };
     }
     throw error;

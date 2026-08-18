@@ -1,11 +1,15 @@
 "use server";
 
+import { isUniqueNamePhoneViolation } from "@/lib/customers/prisma-errors";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext, getScopedWhere } from "@/lib/scope";
 import { customerSchema } from "@/lib/validation/customer";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import type { CustomerFormState } from "./customer-form-state";
+
+const DUPLICATE_NAME_PHONE_MESSAGE =
+  "এই নাম ও ফোন নম্বর দিয়ে আগেই একটা Customer আছে। একই নাম-ফোন দিয়ে দুইবার Customer যোগ করা যাবে না।";
 
 function readCustomerFormData(formData: FormData) {
   return {
@@ -61,20 +65,30 @@ export async function createCustomer(
   }
   const data = parsed.data;
 
-  await prisma.customer.create({
-    data: {
-      name: data.name,
-      phone: data.phone,
-      area: data.area ?? null,
-      package: data.package ?? null,
-      connectionType: data.connectionType,
-      bill: data.bill,
-      salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
-      joinDate: data.joinDate,
-      connStatus: data.connStatus,
-      notes: data.notes ?? null,
-    },
-  });
+  try {
+    await prisma.customer.create({
+      data: {
+        name: data.name,
+        phone: data.phone,
+        area: data.area ?? null,
+        package: data.package ?? null,
+        connectionType: data.connectionType,
+        bill: data.bill,
+        salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
+        joinDate: data.joinDate,
+        connStatus: data.connStatus,
+        notes: data.notes ?? null,
+      },
+    });
+  } catch (error) {
+    if (isUniqueNamePhoneViolation(error)) {
+      return {
+        error: DUPLICATE_NAME_PHONE_MESSAGE,
+        fieldErrors: { phone: DUPLICATE_NAME_PHONE_MESSAGE },
+      };
+    }
+    throw error;
+  }
 
   revalidatePath("/customers");
   redirect("/customers");
@@ -100,21 +114,32 @@ export async function updateCustomer(
   // touch `sourceLeadId` — that link is system-managed by the Won→Customer
   // auto-conversion (`@/lib/customers/convert-lead-to-customer`), never
   // user-editable through this form.
-  const result = await prisma.customer.updateMany({
-    where: { id, ...getScopedWhere(ctx) },
-    data: {
-      name: data.name,
-      phone: data.phone,
-      area: data.area ?? null,
-      package: data.package ?? null,
-      connectionType: data.connectionType,
-      bill: data.bill,
-      salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
-      joinDate: data.joinDate,
-      connStatus: data.connStatus,
-      notes: data.notes ?? null,
-    },
-  });
+  let result;
+  try {
+    result = await prisma.customer.updateMany({
+      where: { id, ...getScopedWhere(ctx) },
+      data: {
+        name: data.name,
+        phone: data.phone,
+        area: data.area ?? null,
+        package: data.package ?? null,
+        connectionType: data.connectionType,
+        bill: data.bill,
+        salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
+        joinDate: data.joinDate,
+        connStatus: data.connStatus,
+        notes: data.notes ?? null,
+      },
+    });
+  } catch (error) {
+    if (isUniqueNamePhoneViolation(error)) {
+      return {
+        error: DUPLICATE_NAME_PHONE_MESSAGE,
+        fieldErrors: { phone: DUPLICATE_NAME_PHONE_MESSAGE },
+      };
+    }
+    throw error;
+  }
 
   if (result.count === 0) {
     return {

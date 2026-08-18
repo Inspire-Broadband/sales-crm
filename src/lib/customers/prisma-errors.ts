@@ -20,3 +20,28 @@ export function isUniqueSourceLeadIdViolation(error: unknown): boolean {
     uniqueConstraintFields(error).includes("sourceLeadId")
   );
 }
+
+/**
+ * Was this error a P2002 unique-constraint violation on the compound
+ * `Customer(name, phone)` constraint (`@@unique([name, phone])`,
+ * `prisma/schema.prisma`)? This is the DB-level backstop for the "global
+ * duplicate protection" requirement: `convertLeadToCustomerIfWon`'s
+ * `findFirst({ name, phone })` pre-check alone can't close the race between
+ * two *different* Leads that share the same name+phone both being marked
+ * Won concurrently (Postgres's default Read Committed isolation lets both
+ * transactions see "no existing Customer" before either commits) — the
+ * `(name, phone)` unique index is what actually closes it: the loser's
+ * `create` fails here instead of silently inserting a duplicate.
+ *
+ * Checks that *both* columns appear in the violated constraint's field list
+ * (order isn't guaranteed) rather than an exact-array match, since Prisma's
+ * two different P2002 `meta` shapes (see `uniqueConstraintFields`) aren't
+ * guaranteed to list columns in the same order the schema declares them.
+ */
+export function isUniqueNamePhoneViolation(error: unknown): boolean {
+  if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2002") {
+    return false;
+  }
+  const fields = uniqueConstraintFields(error);
+  return fields.includes("name") && fields.includes("phone");
+}

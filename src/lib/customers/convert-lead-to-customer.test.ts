@@ -21,24 +21,25 @@ interface FakeCustomerRow {
   sourceLeadId: string;
 }
 
-function uniqueConstraintError(field: string): Prisma.PrismaClientKnownRequestError {
+function uniqueConstraintError(fields: string[]): Prisma.PrismaClientKnownRequestError {
   return new Prisma.PrismaClientKnownRequestError("Unique constraint failed", {
     code: "P2002",
     clientVersion: "7.9.1",
-    meta: { target: [field] },
+    meta: { target: fields },
   });
 }
 
 /**
- * In-memory Customer table that enforces `sourceLeadId` uniqueness the same
- * way Postgres's `@unique` constraint would (see `prisma/schema.prisma`) —
- * this is what lets the "concurrent double-mark-as-won" test below actually
- * exercise `convertLeadToCustomerIfWon`'s real race-closing mechanism (a
- * P2002 on the loser's `create`) rather than merely asserting on call
- * counts. `findFirst`/`create` are both plain (no artificial delay) async
- * functions — see that test's comment for why that's still enough to
- * reproduce a genuine race deterministically under Vitest's single-threaded
- * event loop.
+ * In-memory Customer table that enforces the same two unique constraints
+ * Postgres does (see `prisma/schema.prisma`'s `Customer` model):
+ * `sourceLeadId @unique` and the compound `@@unique([name, phone])`. This
+ * is what lets the race tests below actually exercise
+ * `convertLeadToCustomerIfWon`'s real race-closing mechanisms (a P2002 on
+ * the loser's `create`) rather than merely asserting on call counts.
+ * `findFirst`/`create` are both plain (no artificial delay) async
+ * functions — see the "concurrent double-mark-as-won" test's comment for
+ * why that's still enough to reproduce a genuine race deterministically
+ * under Vitest's single-threaded event loop.
  */
 function fakeDb(seed: FakeCustomerRow[] = []): {
   db: ConvertLeadToCustomerDb;
@@ -55,7 +56,10 @@ function fakeDb(seed: FakeCustomerRow[] = []): {
       },
       create: async ({ data }) => {
         if (rows.some((row) => row.sourceLeadId === data.sourceLeadId)) {
-          throw uniqueConstraintError("sourceLeadId");
+          throw uniqueConstraintError(["sourceLeadId"]);
+        }
+        if (rows.some((row) => row.name === data.name && row.phone === data.phone)) {
+          throw uniqueConstraintError(["name", "phone"]);
         }
         const row: FakeCustomerRow = { id: `customer-${nextId++}`, ...data };
         rows.push(row);
@@ -246,5 +250,50 @@ describe("convertLeadToCustomerIfWon — concurrent double-mark-as-won race", ()
 
     expect(thirdResult).toEqual({ created: false, reason: "existing-duplicate" });
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("convertLeadToCustomerIfWon — concurrent cross-lead race (two different Leads, same name+phone)", () => {
+  /**
+   * The scenario the `sourceLeadId`-uniqueness mechanism alone does *not*
+   * close: two *different* Lead records (different ids — e.g. a duplicate
+   * lead entry, or two salespeople independently logging the same
+   * real-world customer) that happen to share the same `name`+`phone`,
+   * both marked Won at the same time. Each conversion's `create` carries a
+   * *different* `sourceLeadId`, so the `sourceLeadId @unique` constraint
+   * alone would let both inserts through — it's the compound
+   * `@@unique([name, phone])` constraint on `Customer`
+   * (`prisma/schema.prisma`) that actually closes this one, via the same
+   * `isUniqueNamePhoneViolation` P2002 catch this module already has for
+   * `isUniqueSourceLeadIdViolation`.
+   *
+   * Uses the same `Promise.all`-against-a-shared-fake technique as the
+   * "concurrent double-mark-as-won" test above — both calls' `findFirst`
+   * checks are guaranteed (by JS's microtask scheduling, see that test's
+   * comment) to run before either `create` does, so both see "no existing
+   * Customer" and both attempt to insert; the fake's `create` then
+   * enforces `(name, phone)` uniqueness exactly like Postgres would.
+   */
+  it("two different Leads with the same name+phone still only ever produce one Customer", async () => {
+    const { db, rows } = fakeDb();
+
+    const leadA: LeadForConversion = { ...WON_LEAD, id: "lead-A", salesPersonId: "sp-agent-a" };
+    const leadB: LeadForConversion = { ...WON_LEAD, id: "lead-B", salesPersonId: "sp-agent-b" };
+
+    const [resultA, resultB] = await Promise.all([
+      convertLeadToCustomerIfWon(db, leadA, TODAY),
+      convertLeadToCustomerIfWon(db, leadB, TODAY),
+    ]);
+
+    // Exactly one Customer row, no matter which lead's conversion won.
+    expect(rows).toHaveLength(1);
+    expect(["lead-A", "lead-B"]).toContain(rows[0].sourceLeadId);
+
+    // Neither call threw — the loser resolves normally as a lost race,
+    // same contract as the same-lead race above.
+    const outcomes = [resultA, resultB];
+    expect(outcomes.filter((r) => r.created)).toHaveLength(1);
+    const loser = outcomes.find((r) => !r.created);
+    expect(loser).toEqual({ created: false, reason: "lost-race" });
   });
 });
