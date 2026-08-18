@@ -34,6 +34,10 @@ export interface LeadFormValues {
 interface LeadFormProps {
   lead?: LeadFormValues;
   salesPeople: { id: string; name: string }[];
+  /** `Area.name` rows (`@/lib/admin/areas/queries`), for the `area` field's `<datalist>` suggestions. */
+  areas?: string[];
+  /** `BoothLocation.name` rows, for the `boothLocation` field's `<datalist>` suggestions. */
+  boothLocations?: string[];
   action: (state: LeadFormState, formData: FormData) => Promise<LeadFormState>;
   submitLabel: string;
 }
@@ -43,7 +47,14 @@ const inputClass =
 const labelClass = "text-sm font-medium text-ink-soft";
 const fieldClass = "flex flex-col gap-1";
 
-export function LeadForm({ lead, salesPeople, action, submitLabel }: LeadFormProps) {
+export function LeadForm({
+  lead,
+  salesPeople,
+  areas = [],
+  boothLocations = [],
+  action,
+  submitLabel,
+}: LeadFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_LEAD_FORM_STATE);
   const [phone, setPhone] = useState(lead?.phone ?? "");
   const [source, setSource] = useState<LeadSource>(lead?.source ?? LEAD_SOURCE_ORDER[0]);
@@ -117,8 +128,21 @@ export function LeadForm({ lead, salesPeople, action, submitLabel }: LeadFormPro
             name="area"
             defaultValue={lead?.area ?? ""}
             placeholder="যেমন: Mirpur"
+            list="area-list"
+            autoComplete="off"
             className={inputClass}
           />
+          {/*
+            Suggestions only — a `<datalist>` never restricts what the
+            `<input>` above can hold, so this stays hand-typed free text
+            (not a `<select>`), matching the "Area/Booth are typed, not
+            forced" rule and the prototype's own free-text `f-area` field.
+          */}
+          <datalist id="area-list">
+            {areas.map((area) => (
+              <option key={area} value={area} />
+            ))}
+          </datalist>
         </div>
       </div>
 
@@ -171,8 +195,15 @@ export function LeadForm({ lead, salesPeople, action, submitLabel }: LeadFormPro
             name="boothLocation"
             defaultValue={lead?.boothLocation ?? ""}
             placeholder="যেমন: Mirpur 10 Booth"
+            list="booth-location-list"
+            autoComplete="off"
             className={inputClass}
           />
+          <datalist id="booth-location-list">
+            {boothLocations.map((booth) => (
+              <option key={booth} value={booth} />
+            ))}
+          </datalist>
           {state.fieldErrors.boothLocation ? (
             <p className="text-xs text-coral">{state.fieldErrors.boothLocation}</p>
           ) : null}

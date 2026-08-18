@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { listAreaNames, listBoothLocationNames } from "@/lib/admin/areas/queries";
 import { getScopedLeadById, listScopedSalesPeople } from "@/lib/leads/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { updateLead } from "../../actions";
@@ -9,9 +10,11 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
   if (!ctx) redirect("/login");
 
   const { id } = await params;
-  const [lead, salesPeople] = await Promise.all([
+  const [lead, salesPeople, areas, boothLocations] = await Promise.all([
     getScopedLeadById(ctx, id),
     listScopedSalesPeople(ctx),
+    listAreaNames(),
+    listBoothLocationNames(),
   ]);
 
   // Not found, or found but outside ctx's scope — getScopedLeadById already
@@ -28,6 +31,8 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
         lead={lead}
         action={updateLeadWithId}
         salesPeople={salesPeople}
+        areas={areas}
+        boothLocations={boothLocations}
         submitLabel="আপডেট করুন"
       />
     </div>
