@@ -109,3 +109,21 @@ export async function getScopedSalesPersonById(ctx: UserContext, id: string) {
     include: { targets: { orderBy: { month: "desc" } } },
   });
 }
+
+/**
+ * Every `SalesPerson`, unscoped — the "link to a Sales person" `<select>`
+ * on the Admin Users form (`src/app/(protected)/admin/users/`). Unlike
+ * every other `SalesPerson` read in this app, this is deliberately not
+ * scoped by `ctx.linkedSalesPersonId`: Admin Users management should
+ * always offer the full roster to link a new/edited account to, regardless
+ * of whether the managing user themselves happens to be linked (an
+ * ADMIN_USERS-capable custom role could, in principle, also carry a
+ * `linkedSalesPersonId`, even though the three seeded default roles never
+ * combine the two).
+ */
+export async function listAllSalesPeopleOptions() {
+  return prisma.salesPerson.findMany({
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+}

@@ -66,6 +66,14 @@ export function canDeleteRole(totalRoleCount: number): boolean {
   return totalRoleCount > 1;
 }
 
+/** `{id, name}` for every `Role` — the Admin Users form's "Role" `<select>` options. */
+export async function listRoleOptions() {
+  return prisma.role.findMany({
+    select: { id: true, name: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
 /** Every `Role` with its full permission matrix, ordered by `createdAt` (oldest — i.e. the seeded defaults — first). */
 export async function listRolesWithPermissions(): Promise<RoleWithPermissions[]> {
   const roles = await prisma.role.findMany({
