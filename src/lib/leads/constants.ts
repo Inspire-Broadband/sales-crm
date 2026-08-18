@@ -63,6 +63,24 @@ export const LEAD_STATUS_BADGE_CLASSES: Record<LeadStatus, string> = {
   [LeadStatus.LOST]: "bg-coral-tint text-coral",
 };
 
+/**
+ * Solid-fill color classes per status, for a status-breakdown bar/dot
+ * indicator (Dashboard + Report pages, Task 11) — distinct from
+ * `LEAD_STATUS_BADGE_CLASSES` above (which is a tinted pill background for
+ * inline badges). Mirrors the prototype's `statusColor` map
+ * (`reference/inspire-broadband-crm.html`'s `renderDashboard`/
+ * `renderReport`: New→signal, Contacted/Interested/Negotiation→amber,
+ * Won→green, Lost→coral) using this app's Tailwind theme tokens.
+ */
+export const LEAD_STATUS_DOT_CLASSES: Record<LeadStatus, string> = {
+  [LeadStatus.NEW]: "bg-signal",
+  [LeadStatus.CONTACTED]: "bg-amber",
+  [LeadStatus.INTERESTED]: "bg-amber",
+  [LeadStatus.NEGOTIATION]: "bg-amber",
+  [LeadStatus.WON]: "bg-green",
+  [LeadStatus.LOST]: "bg-coral",
+};
+
 export const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
   [ConnectionType.HOME]: "Home",
   [ConnectionType.CORPORATE]: "Corporate",
