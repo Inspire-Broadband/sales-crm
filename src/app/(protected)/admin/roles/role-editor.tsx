@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Feature } from "@/generated/prisma/enums";
 import { FEATURE_LABELS, PERMISSION_ACTIONS, PERMISSION_ACTION_LABELS } from "@/lib/roles/constants";
@@ -11,6 +11,14 @@ type Draft = Record<string, RoleWithPermissions>;
 
 function cloneRoles(roles: RoleWithPermissions[]): Draft {
   return Object.fromEntries(roles.map((role) => [role.id, structuredClone(role)]));
+}
+
+/** Order-independent identity for a set of roles — sorted ids, joined. Used to detect "a role was added/removed" without reacting to a permission-value-only change. */
+function roleIdsKey(roles: RoleWithPermissions[]): string {
+  return roles
+    .map((role) => role.id)
+    .sort()
+    .join(",");
 }
 
 /**
@@ -32,6 +40,39 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
   const [isPending, startTransition] = useTransition();
   const [isAddingRole, setIsAddingRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
+  const lastRoleIdsRef = useRef(roleIdsKey(initialRoles));
+
+  /**
+   * Resyncs `baseline`/`draft`/`selectedRoleId` from the server's latest
+   * role list — but ONLY when the *set* of role ids actually changed (a
+   * role was created or deleted), not on every `initialRoles` prop change.
+   *
+   * Without this, `useState(initialRoles)` above only seeds state on first
+   * mount: after `createRole`/`deleteRole` call `router.refresh()`, Next
+   * re-runs `page.tsx` and passes fresh `initialRoles` down, but a client
+   * component that's already mounted does NOT reset its `useState`
+   * initializers from new props — so a newly created role stayed invisible
+   * in the tab strip until a hard reload, and a deleted role's tab (and
+   * its now-dangling `roleId`) stuck around, so clicking Save against it
+   * hit a 500 from `updateRolePermissions`'s FK violation. Deliberately
+   * gated on the id *set* (not deep-equality on the whole `initialRoles`
+   * array) so a `revalidatePath("/admin/roles")` from this same tab's own
+   * `saveRolePermissions` call — or, in principle, another admin editing a
+   * *different* role's permissions elsewhere — doesn't clobber this tab's
+   * in-progress unsaved checkbox edits on roles that still exist.
+   */
+  useEffect(() => {
+    const nextKey = roleIdsKey(initialRoles);
+    if (nextKey === lastRoleIdsRef.current) return;
+    lastRoleIdsRef.current = nextKey;
+
+    setBaseline(initialRoles);
+    setDraft(cloneRoles(initialRoles));
+    setSelectedRoleId((prev) => {
+      const nextIds = new Set(initialRoles.map((role) => role.id));
+      return prev && nextIds.has(prev) ? prev : initialRoles[0]?.id;
+    });
+  }, [initialRoles]);
 
   const roleList = useMemo(
     () => baseline.map((role) => draft[role.id] ?? role),
@@ -109,6 +150,12 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
       }
       setIsAddingRole(false);
       setNewRoleName("");
+      // Pre-select the new role's id now — the resync effect above will
+      // keep it selected once `initialRoles` actually includes it (it
+      // currently doesn't exist in `roleList` yet, so `selectedRole`
+      // transiently falls back to `roleList[0]` until router.refresh()
+      // below lands new props).
+      setSelectedRoleId(result.role.id);
       router.refresh();
     });
   }

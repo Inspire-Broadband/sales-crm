@@ -125,6 +125,9 @@ export async function createRoleWithAllOff(name: string): Promise<RoleMutationRe
   }
 }
 
+const ROLE_NO_LONGER_EXISTS_MESSAGE =
+  "এই Role আর নেই — সম্ভবত অন্য কেউ এটি মুছে ফেলেছে। পেজ রিফ্রেশ করে আবার চেষ্টা করুন।";
+
 /**
  * Overwrites one role's entire permission matrix from the Role Management
  * grid's "Save" button — `rows` is expected to already be
@@ -132,27 +135,45 @@ export async function createRoleWithAllOff(name: string): Promise<RoleMutationRe
  * dupes) by the caller (`app/admin/roles/actions.ts`). Upserts on the
  * `[roleId, feature]` unique constraint, same as `prisma/seed.ts`'s own
  * seeding loop, so this is safe to call repeatedly.
+ *
+ * Returns `{ ok: false }` (not a thrown error) when `roleId` no longer
+ * exists — `Permission.roleId` is a required FK, so an upsert against a
+ * deleted role fails with P2003. This is a real scenario, not just
+ * defensive paranoia: the Role Management grid (`role-editor.tsx`) holds
+ * local unsaved edits per role, so a role deleted by this same
+ * browser tab (or another admin) in between loading the page and clicking
+ * Save would otherwise surface as an unhandled server-action rejection —
+ * same "expected failure, not a crash" contract as
+ * `createRoleWithAllOff`/`deleteRole` above.
  */
 export async function updateRolePermissions(
   roleId: string,
   rows: RolePermissionsValues,
-): Promise<void> {
-  await prisma.$transaction(
-    rows.map((row) =>
-      prisma.permission.upsert({
-        where: { roleId_feature: { roleId, feature: row.feature } },
-        create: {
-          roleId,
-          feature: row.feature,
-          view: row.view,
-          read: row.read,
-          write: row.write,
-          delete: row.delete,
-        },
-        update: { view: row.view, read: row.read, write: row.write, delete: row.delete },
-      }),
-    ),
-  );
+): Promise<RoleDeleteResult> {
+  try {
+    await prisma.$transaction(
+      rows.map((row) =>
+        prisma.permission.upsert({
+          where: { roleId_feature: { roleId, feature: row.feature } },
+          create: {
+            roleId,
+            feature: row.feature,
+            view: row.view,
+            read: row.read,
+            write: row.write,
+            delete: row.delete,
+          },
+          update: { view: row.view, read: row.read, write: row.write, delete: row.delete },
+        }),
+      ),
+    );
+    return { ok: true };
+  } catch (error) {
+    if (isForeignKeyViolation(error)) {
+      return { ok: false, error: ROLE_NO_LONGER_EXISTS_MESSAGE };
+    }
+    throw error;
+  }
 }
 
 /**

@@ -77,9 +77,11 @@ export async function saveRolePermissions(
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Permission ডেটা সঠিক নয়।" };
   }
 
-  await updateRolePermissions(roleId, parsed.data);
-  revalidatePath("/admin/roles");
-  return { ok: true };
+  const result = await updateRolePermissions(roleId, parsed.data);
+  if (result.ok) {
+    revalidatePath("/admin/roles");
+  }
+  return result;
 }
 
 /** Rejects (with a clear error, not a crash) if this would delete the last remaining role. */
