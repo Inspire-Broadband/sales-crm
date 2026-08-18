@@ -21,6 +21,15 @@ import { getCurrentUserContext } from "@/lib/scope";
  * reason — `restoreFromBackup` itself never touches the database until
  * validation has already passed, so a bad upload here is a clean no-op,
  * not a partially-applied restore.
+ *
+ * Passes `ctx.userId` through as `operatorUserId` so `restoreFromBackup`
+ * can preserve *this* caller's own credentials across the restore instead
+ * of force-resetting them along with every other restored User — without
+ * this, the Admin who runs a restore would lock themselves out with no
+ * in-app recovery path (see `restoreFromBackup`'s "Operator lockout" doc
+ * section for the full story). A `result.warning` (e.g. the restored
+ * backup didn't actually contain this operator's own account) is passed
+ * through in the response for the caller to surface.
  */
 export async function POST(request: NextRequest) {
   const ctx = await getCurrentUserContext();
@@ -44,10 +53,10 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Request body is not valid JSON" }, { status: 400 });
   }
 
-  const result = await restoreFromBackup(body);
+  const result = await restoreFromBackup(body, { operatorUserId: ctx.userId });
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 400 });
   }
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...(result.warning ? { warning: result.warning } : {}) });
 }

@@ -22,6 +22,7 @@ import { exportFullBackup, restoreFromBackup, type BackupDb } from "./json";
 
 const NOW = new Date("2026-08-01T00:00:00.000Z");
 const REAL_SECRET_HASH = "REAL_SECRET_BCRYPT_HASH_DO_NOT_LEAK";
+const OTHER_USER_REAL_HASH = "OTHER_USER_REAL_BCRYPT_HASH_DO_NOT_LEAK";
 
 function fakeModel<Row extends Record<string, unknown>>() {
   let rows: Row[] = [];
@@ -39,6 +40,20 @@ function fakeModel<Row extends Record<string, unknown>>() {
           return rows.map((row) => Object.fromEntries(keys.map((key) => [key, row[key]])) as Row);
         }
         return rows.map((row) => ({ ...row }));
+      },
+      // Only `user` actually needs `findUnique`/`update` per `BackupDb`
+      // (restoring the calling operator's own credentials — see
+      // `restoreFromBackup`'s "Operator lockout" doc section), but every
+      // fake model gets them for free since they're cheap and harmless.
+      findUnique: async ({ where }: { where: { id: string } }) => {
+        const row = rows.find((r) => r.id === where.id);
+        return row ? { ...row } : null;
+      },
+      update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+        const index = rows.findIndex((r) => r.id === where.id);
+        if (index === -1) return null;
+        rows[index] = { ...rows[index], ...data };
+        return { ...rows[index] };
       },
       deleteMany: async () => {
         rows = [];
@@ -185,7 +200,7 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     seedFixture(models);
 
     const backup = await exportFullBackup(db);
-    const result = await restoreFromBackup(throughJson(backup), db);
+    const result = await restoreFromBackup(throughJson(backup), { db });
 
     expect(result).toEqual({ ok: true });
 
@@ -235,7 +250,7 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     expect(restoredCustomers[0].sourceLeadId).toBe(restoredLeads[0].id);
   });
 
-  it("never includes passwordHash in the exported document, and restores a fresh unusable placeholder + forces mustChangePassword", async () => {
+  it("never includes passwordHash in the exported document, and (with no operatorUserId) restores a fresh unusable placeholder + forces mustChangePassword for everyone, including who ran it", async () => {
     const { db, models } = createFakeBackupDb();
     seedFixture(models);
 
@@ -243,7 +258,12 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     expect(JSON.stringify(backup)).not.toContain(REAL_SECRET_HASH);
     expect((backup.users[0] as Record<string, unknown>).passwordHash).toBeUndefined();
 
-    await restoreFromBackup(throughJson(backup), db);
+    // No `operatorUserId` passed here on purpose — this is the "no
+    // authenticated operator known" baseline (e.g. a script), where every
+    // restored user, with no exception, gets the placeholder + forced
+    // reset. The operator-preservation behavior is covered by its own
+    // dedicated tests below.
+    await restoreFromBackup(throughJson(backup), { db });
 
     const restoredUsers = models.user.all();
     expect(restoredUsers).toHaveLength(1);
@@ -265,7 +285,7 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     };
 
     const malformed = { version: 1, exportedAt: new Date().toISOString(), roles: "not-an-array" };
-    const result = await restoreFromBackup(malformed, db);
+    const result = await restoreFromBackup(malformed, { db });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -297,14 +317,14 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
         customers: [],
         users: [],
       },
-      db,
+      { db },
     );
     expect(result.ok).toBe(false);
   });
 
   it("rejects non-object input outright (e.g. a plain string upload)", async () => {
     const { db } = createFakeBackupDb();
-    const result = await restoreFromBackup("not a backup document at all", db);
+    const result = await restoreFromBackup("not a backup document at all", { db });
     expect(result.ok).toBe(false);
   });
 
@@ -326,7 +346,7 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     };
 
     const backup = await exportFullBackup(db);
-    const result = await restoreFromBackup(throughJson(backup), db);
+    const result = await restoreFromBackup(throughJson(backup), { db });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -335,5 +355,90 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     }
 
     models.customer.api.createMany = originalCreateMany;
+  });
+
+  it("preserves the calling operator's own passwordHash/mustChangePassword across a restore, while every OTHER restored user still gets the placeholder + forced reset", async () => {
+    const { db, models } = createFakeBackupDb();
+    seedFixture(models);
+    // A second User, NOT the operator, to prove the preservation is
+    // scoped to exactly one row — not "skip the reset for everyone".
+    models.user.seed([
+      ...models.user.all(),
+      {
+        id: "user-2",
+        name: "Sales Agent",
+        username: "agent1",
+        passwordHash: OTHER_USER_REAL_HASH,
+        roleId: "role-admin",
+        linkedSalesPersonId: null,
+        mustChangePassword: false,
+        createdAt: NOW,
+      },
+    ]);
+
+    const backup = await exportFullBackup(db);
+    // "user-1" is the fixture's Admin — simulating that THEY are the one
+    // calling restore (exactly what the Route Handler does with
+    // `ctx.userId`).
+    const result = await restoreFromBackup(throughJson(backup), { operatorUserId: "user-1", db });
+
+    expect(result).toEqual({ ok: true });
+
+    const restoredUsers = models.user.all();
+    const operator = restoredUsers.find((user) => user.id === "user-1");
+    const other = restoredUsers.find((user) => user.id === "user-2");
+
+    // The operator (whoever ran the restore) keeps their OWN pre-restore
+    // credentials — not locked out of the app they just restored.
+    expect(operator).toMatchObject({ passwordHash: REAL_SECRET_HASH, mustChangePassword: false });
+
+    // Every other restored user is still force-reset exactly as before —
+    // this fix narrows the exception to one row, it doesn't remove the
+    // "never restore passwordHash" rule for anyone else.
+    expect(other?.passwordHash).not.toBe(OTHER_USER_REAL_HASH);
+    expect(typeof other?.passwordHash).toBe("string");
+    expect((other?.passwordHash as string).length).toBeGreaterThan(0);
+    expect(other?.mustChangePassword).toBe(true);
+  });
+
+  it("returns a warning (not a crash, not data loss) when the restored backup doesn't contain the operator's own account", async () => {
+    const { db, models } = createFakeBackupDb();
+    seedFixture(models);
+
+    const backup = await exportFullBackup(db);
+    // An operator id that exists in the CALLING database (in principle —
+    // the fake doesn't enforce this) but not anywhere in the restored
+    // document's `users` array — e.g. restoring onto an unrelated system.
+    const result = await restoreFromBackup(throughJson(backup), {
+      operatorUserId: "user-not-in-this-backup-at-all",
+      db,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.warning).toBeDefined();
+      expect(result.warning).toContain("does not include your own user account");
+    }
+
+    // The restore itself still fully completed — this is a warning about
+    // the operator's own access, not a failed/partial restore.
+    expect(models.role.all()).toHaveLength(1);
+    expect(models.lead.all()).toHaveLength(1);
+  });
+
+  it("handles operatorUserId not existing in the database at all (defensive — shouldn't happen for an authenticated caller) without crashing", async () => {
+    const { db, models } = createFakeBackupDb();
+    seedFixture(models);
+
+    const backup = await exportFullBackup(db);
+    const result = await restoreFromBackup(throughJson(backup), {
+      operatorUserId: "totally-unknown-id",
+      db,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.warning).toBeDefined();
+    }
   });
 });

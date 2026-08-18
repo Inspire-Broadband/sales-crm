@@ -233,6 +233,22 @@ export interface BackupDb {
   };
   user: {
     findMany: (args: { select: Record<string, true> }) => Promise<UserRow[]>;
+    /**
+     * Unlike `findMany` above, this one is used to read the **real**
+     * `passwordHash`/`mustChangePassword` of a single User by id — never
+     * for anything that ends up in an exported backup document. Real
+     * Prisma's `findUnique({ where: { id } })` with no `select` returns
+     * the full row (including `passwordHash`) by default, which is
+     * exactly what `restoreFromBackup` needs to preserve the calling
+     * operator's own credentials across a restore — see its doc comment.
+     */
+    findUnique: (args: {
+      where: { id: string };
+    }) => Promise<{ id: string; passwordHash: string; mustChangePassword: boolean } | null>;
+    update: (args: {
+      where: { id: string };
+      data: { passwordHash: string; mustChangePassword: boolean };
+    }) => Promise<unknown>;
     deleteMany: (args: object) => Promise<unknown>;
     createMany: (args: { data: (UserRow & { passwordHash: string; mustChangePassword: boolean })[] }) => Promise<unknown>;
   };
@@ -328,7 +344,26 @@ export async function exportFullBackup(db: BackupDb = defaultBackupDb): Promise<
 // Restore
 // ---------------------------------------------------------------------------
 
-export type RestoreResult = { ok: true } | { ok: false; error: string };
+export type RestoreResult =
+  | { ok: true; warning?: string }
+  | { ok: false; error: string };
+
+export interface RestoreOptions {
+  /**
+   * The `User.id` of whoever is *calling* `restoreFromBackup` right now —
+   * i.e. `ctx.userId` from the authenticated `UserContext` the Route
+   * Handler already loaded. When provided, that operator's own
+   * `passwordHash`/`mustChangePassword` (as they stood immediately
+   * before the restore) are preserved across the restore instead of
+   * being force-reset like every other restored User — see
+   * `restoreFromBackup`'s "Operator lockout" doc section for why this
+   * matters. Omit only for callers that don't have an authenticated
+   * operator (e.g. a script) and are fine with every User, including
+   * whoever runs it, needing a password reset afterward.
+   */
+  operatorUserId?: string;
+  db?: BackupDb;
+}
 
 /**
  * A single unusable placeholder `passwordHash`, shared by every restored
@@ -379,20 +414,62 @@ async function placeholderPasswordHash(): Promise<string> {
  *   restore is meant to put the system back exactly as it was, including
  *   identity, not spin up a same-content-but-different-identity copy.
  *
- * ## Users: never restore `passwordHash`
+ * ## Users: never restore `passwordHash` — EXCEPT the calling operator's own
  *
  * `exportFullBackup` never includes `passwordHash` in the backup (see
  * `userSchema` above), so it isn't available to restore even if this
- * function wanted to reuse it. Every restored `User` instead gets a fresh,
- * random, unusable placeholder hash (`placeholderPasswordHash`) and
+ * function wanted to reuse it. Every restored `User` gets a fresh, random,
+ * unusable placeholder hash (`placeholderPasswordHash`) and
  * `mustChangePassword: true` forced on — the same "admin reset a
  * password" convention `@/lib/admin-users/queries.ts`'s `updateUser`
- * already uses. **This means every account is locked out of logging in
- * with its old password immediately after a restore** — an Admin must
- * reset each one's password via Admin → Users afterward. That's the
- * necessary cost of the "never let a downloadable backup file carry a
- * credential" rule; see task-12-report.md for confirmation this is the
- * intended tradeoff, not a bug.
+ * already uses.
+ *
+ * **Operator lockout.** An earlier version of this function force-reset
+ * literally every account, including whoever ran the restore. That's a
+ * dead end: the very next request re-reads `mustChangePassword` (now
+ * `true` for everyone) and redirects to `/change-password`, which requires
+ * `bcrypt.compare(currentPassword, ...)` against the placeholder hash —
+ * and nobody knows the random plaintext behind it, since it was generated
+ * inline and never surfaced anywhere. Every route that could otherwise fix
+ * this (including Admin → Users) sits behind the same `mustChangePassword`
+ * gate. Net effect: restoring a backup — the entire point of which is
+ * disaster recovery — bricked the app for 100% of accounts, recoverable
+ * only via direct database surgery outside the app. A newly-admin-created
+ * user isn't actually comparable: *that* placeholder is known, because the
+ * creating admin chose and communicated it.
+ *
+ * The fix: when `options.operatorUserId` is supplied (every real call site
+ * does — see the two Route Handlers under `src/app/api/backup/`), this
+ * function reads that operator's *actual current* `passwordHash`/
+ * `mustChangePassword` from the database as the very first thing inside
+ * the transaction — before anything is wiped — and, once every `User` row
+ * has been reloaded with the placeholder treatment, overwrites *only that
+ * one restored row* back to what the operator already had. Concretely:
+ * they're already authenticated (this endpoint is `Feature.ADMIN_USERS`
+ * `'write'`-gated), so the hash they just used to log in is "known" in the
+ * only sense that matters — they can keep using it. Every *other* restored
+ * User still gets the placeholder+forced-reset treatment exactly as
+ * before. This means:
+ *
+ * - The operator keeps access immediately after the restore — no lockout.
+ * - They can then use the already-existing Admin Users UI (Task 10's
+ *   `updateUser` — an admin-set password change doesn't require knowing
+ *   the old one) to set a real new password for every other restored
+ *   user, fully recovering the system from inside the app. No DB surgery.
+ * - This covers the primary disaster-recovery scenario (restoring onto an
+ *   empty/fresh database) as long as the operator is authenticated when
+ *   they call restore — which they necessarily are, since the endpoint is
+ *   permission-gated.
+ *
+ * If the restored document doesn't actually contain a `User` row matching
+ * `operatorUserId` (e.g. restoring onto a genuinely different, unrelated
+ * database where this operator never existed) — there's no row to
+ * preserve credentials *onto*, so that operator loses access along with
+ * everyone else. This is a real, inherent limitation this fix can't
+ * paper over (their own account, as this restore defines the system,
+ * simply doesn't exist post-restore), not a bug: the function detects it
+ * and returns `{ ok: true, warning: "..." }` instead of silently
+ * pretending recovery succeeded, rather than crashing or losing data.
  *
  * ## Delete/insert ordering
  *
@@ -407,12 +484,17 @@ async function placeholderPasswordHash(): Promise<string> {
  *          SalesTarget → Lead → FollowUpEvent → Customer → User
  *
  * `db` defaults to the real Prisma client; every production call site
- * calls `restoreFromBackup(json)` with no second argument. Tests pass an
- * in-memory fake (see `BackupDb`'s doc comment) precisely so a round-trip
- * test can exercise this table-wiping logic without wiping a real,
- * possibly-shared database.
+ * calls `restoreFromBackup(json, { operatorUserId })` with no explicit
+ * `db`. Tests pass an in-memory fake (see `BackupDb`'s doc comment)
+ * precisely so a round-trip test can exercise this table-wiping logic
+ * without wiping a real, possibly-shared database.
  */
-export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBackupDb): Promise<RestoreResult> {
+export async function restoreFromBackup(
+  json: unknown,
+  options: RestoreOptions = {},
+): Promise<RestoreResult> {
+  const { operatorUserId, db = defaultBackupDb } = options;
+
   const parsed = fullBackupSchema.safeParse(json);
   if (!parsed.success) {
     return { ok: false, error: `Invalid backup file: ${parsed.error.message}` };
@@ -420,10 +502,20 @@ export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBac
   const data = parsed.data;
 
   const placeholderHash = await placeholderPasswordHash();
+  let operatorLockedOut = false;
 
   try {
     await db.$transaction(
       async (tx) => {
+        // Capture the calling operator's OWN current credentials before
+        // anything is wiped, so they can be restored after the reload —
+        // see "Operator lockout" above. Deliberately read as the very
+        // first statement in the transaction (not before it starts), so
+        // it's part of the same atomic operation as everything else here.
+        const operatorBeforeWipe = operatorUserId
+          ? await tx.user.findUnique({ where: { id: operatorUserId } })
+          : null;
+
         // --- clear: children before parents -----------------------------
         await tx.user.deleteMany({});
         await tx.customer.deleteMany({});
@@ -455,6 +547,34 @@ export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBac
             })),
           });
         }
+
+        if (operatorUserId) {
+          const operatorRestored = data.users.some((user) => user.id === operatorUserId);
+          if (operatorBeforeWipe && operatorRestored) {
+            // Overwrite ONLY the operator's own just-reloaded row back to
+            // the credentials they had immediately before the restore —
+            // every other restored User keeps the placeholder+forced-reset
+            // treatment above.
+            await tx.user.update({
+              where: { id: operatorUserId },
+              data: {
+                passwordHash: operatorBeforeWipe.passwordHash,
+                mustChangePassword: operatorBeforeWipe.mustChangePassword,
+              },
+            });
+          } else {
+            // Either the operator had no User row before the restore
+            // (shouldn't happen — they're authenticated, i.e. they DO
+            // have one — but handled defensively), or the restored
+            // document simply doesn't contain their id at all (e.g.
+            // restoring onto an unrelated database). Either way there's
+            // no row to preserve credentials onto; this operator will be
+            // locked out along with anyone else not covered by this
+            // preservation. Not a bug to crash or hide — surfaced as a
+            // `warning` on the result below instead.
+            operatorLockedOut = true;
+          }
+        }
       },
       { timeout: RESTORE_TRANSACTION_TIMEOUT_MS },
     );
@@ -472,6 +592,14 @@ export async function restoreFromBackup(json: unknown, db: BackupDb = defaultBac
     // propagate as an uncaught 500 out of the Route Handler.
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, error: `Restore failed and was rolled back: ${message}` };
+  }
+
+  if (operatorLockedOut) {
+    return {
+      ok: true,
+      warning:
+        "The restored backup does not include your own user account, so your credentials could not be preserved — you will be logged out and locked out of this restored system. Every other restored user was reset the same way and needs an Admin to set new passwords via Admin → Users.",
+    };
   }
 
   return { ok: true };
