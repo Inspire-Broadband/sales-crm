@@ -82,18 +82,48 @@ export default async function ReportPage({
 
   const filters: ReportQueryFilters = { from, to, salesPersonId, leadSource };
 
-  const [breakdown, leadVolumePivot, areaPivot, leadConnPivot, customerConnPivot, spBreakdown, sourceBreakdown] =
-    await Promise.all([
-      getStatusBreakdown(ctx, filters),
-      getLeadVolumePivot(ctx, granularity, filters),
-      getAreaVolumePivot(ctx, filters),
-      getLeadConnTypeVolumePivot(ctx, filters),
-      getCustomerConnTypeVolumePivot(ctx, { salesPersonId, from, to }),
-      getSalesPersonBreakdown(ctx, from, to, { salesPersonId }),
-      getLeadSourceBreakdown(ctx, filters),
-    ]);
+  const [
+    breakdown,
+    leadVolumePivot,
+    areaPivot,
+    leadConnPivot,
+    customerConnPivot,
+    spBreakdown,
+    sourceBreakdown,
+    spBreakdownScopeBreakdown,
+  ] = await Promise.all([
+    getStatusBreakdown(ctx, filters),
+    getLeadVolumePivot(ctx, granularity, filters),
+    getAreaVolumePivot(ctx, filters),
+    getLeadConnTypeVolumePivot(ctx, filters),
+    getCustomerConnTypeVolumePivot(ctx, { salesPersonId, from, to }),
+    getSalesPersonBreakdown(ctx, from, to, { salesPersonId }),
+    getLeadSourceBreakdown(ctx, filters),
+    // Same from/to/salesPersonId scope as getSalesPersonBreakdown/
+    // computeSpMetricsRange, but deliberately WITHOUT `leadSource` — this
+    // is what lets the reconciliation below compare like-for-like instead
+    // of a source-filtered KPI against a source-blind breakdown.
+    getStatusBreakdown(ctx, { from, to, salesPersonId }),
+  ]);
 
   const kpis = summarizeLeadKpis(breakdown);
+
+  // The per-salesperson breakdown panel (below) is built entirely from
+  // Task 8's `computeSpMetricsRange`, which only ever takes
+  // (salesPersonId, from, to) — it has no `leadSource` parameter and no
+  // notion of an unassigned (`salesPersonId === null`) lead, unlike every
+  // other panel on this page. Rather than reimplementing that function
+  // (explicitly out of scope — see reports.ts's doc comment on
+  // `getSalesPersonBreakdown`), this reconciles the two here at the
+  // display layer: `spBreakdownScopeTotal` is "how many leads exist in
+  // this same from/to/salesPersonId scope, ignoring Lead source" — the
+  // exact universe `computeSpMetricsRange` draws from — so subtracting the
+  // sum of the breakdown's own per-salesperson totals isolates exactly the
+  // unassigned-lead count, with no risk of the Lead-source filter making
+  // the two sides not comparable.
+  const spBreakdownScopeTotal = summarizeLeadKpis(spBreakdownScopeBreakdown).totalLeads;
+  const spBreakdownAssignedTotal = spBreakdown.reduce((sum, row) => sum + row.totalLeads, 0);
+  const spBreakdownUnassignedCount = Math.max(0, spBreakdownScopeTotal - spBreakdownAssignedTotal);
 
   const filterValues = {
     sp: salesPersonId ?? "all",
@@ -186,7 +216,7 @@ export default async function ReportPage({
 
       <div className="rounded border border-line bg-card p-4">
         <h3 className="text-sm font-semibold text-ink">Sales person অনুযায়ী breakdown</h3>
-        {spBreakdown.length === 0 ? (
+        {spBreakdown.length === 0 && spBreakdownUnassignedCount === 0 ? (
           <p className="py-5 text-center text-sm text-muted">এই filter-এ কোনো data নেই</p>
         ) : (
           <div className="overflow-x-auto">
@@ -226,10 +256,26 @@ export default async function ReportPage({
                     </td>
                   </tr>
                 ))}
+                {spBreakdownUnassignedCount > 0 ? (
+                  <tr className="border-b border-line last:border-0 italic text-muted">
+                    <td className="px-3 py-2">অনির্ধারিত (কোনো Sales person নেই)</td>
+                    <td className="px-3 py-2">{spBreakdownUnassignedCount}</td>
+                    <td className="px-3 py-2">—</td>
+                    <td className="px-3 py-2">—</td>
+                    <td className="px-3 py-2">—</td>
+                    <td className="px-3 py-2">—</td>
+                    <td className="px-3 py-2">—</td>
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>
         )}
+        <p className="mt-2 text-xs text-muted">
+          নোট: এই টেবিল সবসময় সম্পূর্ণ Date range-এর হিসাব দেখায় — উপরের Lead source filter এই টেবিলে প্রযোজ্য নয় (Target
+          Achievement Lead source অনুযায়ী ভাগ করা যায় না)। কোনো Sales person ছাড়া (Unassigned) Lead এই টেবিলে আলাদা সারিতে
+          দেখানো হয়, তাই এই টেবিলের Sales person সারিগুলোর সর্বমোট উপরের Total leads KPI-এর চেয়ে কম হতে পারে।
+        </p>
       </div>
 
       <div className="rounded border border-line bg-card p-4">
