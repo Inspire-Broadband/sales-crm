@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Feature } from "@/generated/prisma/enums";
 import {
   CONNECTION_STATUS_BADGE_CLASSES,
   CONNECTION_STATUS_LABELS,
 } from "@/lib/customers/constants";
 import { formatDate } from "@/lib/format";
 import { LEAD_STATUS_BADGE_CLASSES, LEAD_STATUS_LABELS } from "@/lib/leads/constants";
+import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { searchScoped } from "@/lib/search/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { SearchBox } from "./search-box";
@@ -23,6 +25,7 @@ export default async function SearchPage({
 }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
+  requirePermissionOrRedirect(ctx, Feature.SEARCH, "view");
 
   const { q } = await searchParams;
   const query = (q ?? "").trim();
