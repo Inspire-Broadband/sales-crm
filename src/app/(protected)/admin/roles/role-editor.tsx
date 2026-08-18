@@ -30,6 +30,8 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
   const [selectedRoleId, setSelectedRoleId] = useState<string | undefined>(initialRoles[0]?.id);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const [isAddingRole, setIsAddingRole] = useState(false);
+  const [newRoleName, setNewRoleName] = useState("");
 
   const roleList = useMemo(
     () => baseline.map((role) => draft[role.id] ?? role),
@@ -83,16 +85,30 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
     });
   }
 
-  function handleAddRole() {
-    const name = window.prompt("নতুন Role-এর নাম দিন:");
-    if (!name || !name.trim()) return;
+  /**
+   * Deliberately an inline text field (`isAddingRole`/`newRoleName` state
+   * below), not `window.prompt("নতুন Role-এর নাম দিন:")` — `prompt()` isn't
+   * just unpolished here, it's outright unavailable in some embedding
+   * contexts (confirmed against this app's own automated browser-preview
+   * tooling while building this feature: `window.confirm` resolves fine,
+   * but `window.prompt` throws `"prompt() is not supported."` — the same
+   * restriction real browsers apply to cross-origin iframes and various
+   * managed/kiosk deployments), so relying on it for the sole way to name
+   * a new Role would make the button unusable in those contexts with no
+   * graceful fallback.
+   */
+  function submitNewRole() {
+    const name = newRoleName.trim();
+    if (!name) return;
     setError(null);
     startTransition(async () => {
-      const result = await createRole(name.trim());
+      const result = await createRole(name);
       if (!result.ok) {
         setError(result.error);
         return;
       }
+      setIsAddingRole(false);
+      setNewRoleName("");
       router.refresh();
     });
   }
@@ -148,13 +164,53 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
               ) : null}
             </button>
           ))}
-          <button
-            type="button"
-            onClick={handleAddRole}
-            className="rounded-full border border-dashed border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-paper/70"
-          >
-            + নতুন Role
-          </button>
+          {isAddingRole ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                autoFocus
+                type="text"
+                value={newRoleName}
+                onChange={(event) => setNewRoleName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitNewRole();
+                  } else if (event.key === "Escape") {
+                    setIsAddingRole(false);
+                    setNewRoleName("");
+                  }
+                }}
+                placeholder="Role-এর নাম"
+                className="rounded-full border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+              />
+              <button
+                type="button"
+                onClick={submitNewRole}
+                disabled={!newRoleName.trim() || isPending}
+                className="rounded-full bg-signal px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                যোগ করুন
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsAddingRole(false);
+                  setNewRoleName("");
+                }}
+                className="rounded-full border border-line px-3 py-1.5 text-sm text-ink"
+              >
+                বাতিল
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setIsAddingRole(true)}
+              className="rounded-full border border-dashed border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-paper/70"
+            >
+              + নতুন Role
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
