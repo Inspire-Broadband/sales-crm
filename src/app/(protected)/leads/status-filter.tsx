@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { filterControlClass } from "@/components/ui/field";
 
 export function StatusFilter({
   status,
@@ -19,7 +20,7 @@ export function StatusFilter({
         const value = event.target.value;
         router.push(value === "all" ? "/leads" : `/leads?status=${value}`);
       }}
-      className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+      className={filterControlClass}
     >
       {options.map((option) => (
         <option key={option.value} value={option.value}>

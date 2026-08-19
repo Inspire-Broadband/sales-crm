@@ -47,39 +47,14 @@ export const LEAD_STATUS_ORDER: LeadStatus[] = [
   LeadStatus.LOST,
 ];
 
-/**
- * Badge color classes per status, approximating the prototype's
- * `.badge.st-*` rules (~line 191 of the prototype) using this app's Tailwind
- * theme tokens (`src/app/globals.css`) rather than the prototype's raw
- * hexes. Task 13 does the full visual polish pass — this is "reasonably
- * close, not pixel-perfect".
+/*
+ * Status → colour now lives in `src/components/ui/status-badge.tsx`
+ * (`LEAD_STATUS_TONES`), consumed by `Badge`. Task 13 removed the
+ * `LEAD_STATUS_BADGE_CLASSES` / `LEAD_STATUS_DOT_CLASSES` maps that used to
+ * sit here: they had already drifted apart from each other (three statuses
+ * shared one badge colour but had three distinct dot colours), which is
+ * exactly the failure mode a single semantic mapping prevents.
  */
-export const LEAD_STATUS_BADGE_CLASSES: Record<LeadStatus, string> = {
-  [LeadStatus.NEW]: "bg-signal-tint text-signal-dark",
-  [LeadStatus.CONTACTED]: "bg-amber-tint text-ink-soft",
-  [LeadStatus.INTERESTED]: "bg-amber-tint text-ink-soft",
-  [LeadStatus.NEGOTIATION]: "bg-amber-tint text-ink-soft",
-  [LeadStatus.WON]: "bg-green-tint text-green",
-  [LeadStatus.LOST]: "bg-coral-tint text-coral",
-};
-
-/**
- * Solid-fill color classes per status, for a status-breakdown bar/dot
- * indicator (Dashboard + Report pages, Task 11) — distinct from
- * `LEAD_STATUS_BADGE_CLASSES` above (which is a tinted pill background for
- * inline badges). Mirrors the prototype's `statusColor` map
- * (`reference/inspire-broadband-crm.html`'s `renderDashboard`/
- * `renderReport`: New→signal, Contacted/Interested/Negotiation→amber,
- * Won→green, Lost→coral) using this app's Tailwind theme tokens.
- */
-export const LEAD_STATUS_DOT_CLASSES: Record<LeadStatus, string> = {
-  [LeadStatus.NEW]: "bg-signal",
-  [LeadStatus.CONTACTED]: "bg-amber",
-  [LeadStatus.INTERESTED]: "bg-amber",
-  [LeadStatus.NEGOTIATION]: "bg-amber",
-  [LeadStatus.WON]: "bg-green",
-  [LeadStatus.LOST]: "bg-coral",
-};
 
 export const CONNECTION_TYPE_LABELS: Record<ConnectionType, string> = {
   [ConnectionType.HOME]: "Home",

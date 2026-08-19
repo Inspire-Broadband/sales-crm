@@ -25,8 +25,11 @@ export function VolumeGranularityTabs({ current }: { current: VolumeGranularity 
             params.set("gran", tab.value);
             router.push(`/report?${params.toString()}`);
           }}
-          className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
-            current === tab.value ? "bg-signal text-white" : "bg-paper text-muted hover:bg-line"
+          aria-pressed={current === tab.value}
+          className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+            current === tab.value
+              ? "border-ink bg-ink text-white"
+              : "border-line bg-card text-ink-soft hover:bg-paper"
           }`}
         >
           {tab.label}

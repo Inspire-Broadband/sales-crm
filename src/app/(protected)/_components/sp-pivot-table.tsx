@@ -1,3 +1,4 @@
+import { EmptyState } from "@/components/ui/layout";
 import type { SpPivotResult } from "@/lib/reporting/reports";
 
 /**
@@ -21,15 +22,15 @@ export function SpPivotTable({
   totalLeadsForFilter?: number;
 }) {
   if (pivot.rows.length === 0) {
-    return <p className="py-5 text-center text-sm text-muted">এই filter-এ কোনো data নেই</p>;
+    return <EmptyState className="py-8">এই filter-এ কোনো data নেই</EmptyState>;
   }
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto rounded border border-line">
         <table className="w-full min-w-[600px] text-left text-sm">
           <thead>
-            <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+            <tr className="border-b border-line bg-[#F7F5EE] text-xs font-semibold uppercase tracking-[0.03em] text-muted">
               <th className="px-3 py-2 font-medium">{rowHeader}</th>
               {pivot.columns.map((col) => (
                 <th key={col.id} className="px-3 py-2 font-medium">
@@ -53,7 +54,7 @@ export function SpPivotTable({
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-line">
+            <tr className="border-t-2 border-line bg-[#FBFAF5]">
               <td className="px-3 py-2 font-semibold text-ink">সর্বমোট</td>
               {pivot.columns.map((col) => (
                 <td key={col.id} className="px-3 py-2 font-semibold text-ink">

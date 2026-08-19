@@ -1,6 +1,9 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { filterControlClass } from "@/components/ui/field";
 
 export interface ReportFilterValues {
   sp: string; // "all" or a SalesPerson id
@@ -58,13 +61,13 @@ export function ReportFilters({
   return (
     <div className="flex flex-wrap items-end gap-3 rounded border border-line bg-card p-4">
       {salesPersonOptions ? (
-        <label className="flex flex-col gap-1 text-xs text-muted">
+        <label className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
           Sales person
           <select
             aria-label="Sales person filter"
             value={values.sp}
             onChange={(event) => pushWith({ sp: event.target.value })}
-            className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+            className={filterControlClass}
           >
             <option value="all">সব Sales person</option>
             {salesPersonOptions.map((sp) => (
@@ -75,18 +78,18 @@ export function ReportFilters({
           </select>
         </label>
       ) : (
-        <span className="inline-flex items-center rounded-full bg-green-tint px-3 py-1.5 text-xs font-semibold text-green">
+        <Badge tone="green" dot>
           {scopedName}
-        </span>
+        </Badge>
       )}
 
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
         Lead source
         <select
           aria-label="Lead source filter"
           value={values.source}
           onChange={(event) => pushWith({ source: event.target.value })}
-          className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+          className={filterControlClass}
         >
           <option value="all">সব Lead source</option>
           {sourceOptions.map((option) => (
@@ -97,42 +100,38 @@ export function ReportFilters({
         </select>
       </label>
 
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
         From
         <input
           type="date"
           aria-label="From date"
           value={values.from}
           onChange={(event) => pushWith({ from: event.target.value })}
-          className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+          className={filterControlClass}
         />
       </label>
 
-      <label className="flex flex-col gap-1 text-xs text-muted">
+      <label className="flex flex-col gap-1 text-xs font-semibold text-ink-soft">
         To
         <input
           type="date"
           aria-label="To date"
           value={values.to}
           onChange={(event) => pushWith({ to: event.target.value })}
-          className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+          className={filterControlClass}
         />
       </label>
 
-      <button
-        type="button"
-        onClick={() => router.push("/report")}
-        className="rounded border border-line bg-paper px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-line"
-      >
+      <Button variant="secondary" size="sm" onClick={() => router.push("/report")}>
         Reset
-      </button>
-      <button
-        type="button"
+      </Button>
+      <Button
+        variant="secondary"
+        size="sm"
         onClick={() => pushWith({ from: allTimeFrom, to: allTimeTo })}
-        className="rounded border border-line bg-paper px-3 py-1.5 text-sm font-medium text-ink transition-colors hover:bg-line"
       >
         সব সময়ের ডেটা
-      </button>
+      </Button>
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { ConnectionType, Feature, type LeadSource } from "@/generated/prisma/enums";
+import { KpiCard } from "@/components/ui/kpi-card";
+import { EmptyState, PageHeader, PageShell, Panel } from "@/components/ui/layout";
 import { formatMoney } from "@/lib/format";
 import { LEAD_SOURCE_LABELS, LEAD_SOURCE_ORDER } from "@/lib/leads/constants";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
@@ -141,13 +143,11 @@ export default async function ReportPage({
   };
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Report</h1>
-        <p className="text-sm text-muted">
-          Date range ও Sales person অনুযায়ী পারফরম্যান্স রিপোর্ট
-        </p>
-      </div>
+    <PageShell>
+      <PageHeader
+        title="Report"
+        description="Date range ও Sales person অনুযায়ী পারফরম্যান্স রিপোর্ট"
+      />
 
       <ReportFilters
         values={filterValues}
@@ -169,87 +169,68 @@ export default async function ReportPage({
         description="লিড এখন কোন স্টেজে আছে তার বিস্তারিত হিসাব — Contacted মানে যোগাযোগ হয়েছে কিন্তু deal এখনো হয়নি, Won মানে deal সম্পন্ন হয়ে Customer হয়ে গেছে"
       />
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">
-          Sales Person Lead Volume — দৈনিক / মাসিক / বাৎসরিক
-        </h3>
-        <p className="mb-3 mt-1 text-xs text-muted">
-          প্রতিটা Sales person কবে কতগুলো Lead তৈরি করেছে (entry date অনুযায়ী) — কোনো Lead বাদ যায়
-          না, দুইবারও গোনা হয় না
-        </p>
+      <Panel
+        title="Sales Person Lead Volume — দৈনিক / মাসিক / বাৎসরিক"
+        description="প্রতিটা Sales person কবে কতগুলো Lead তৈরি করেছে (entry date অনুযায়ী) — কোনো Lead বাদ যায় না, দুইবারও গোনা হয় না"
+      >
         <VolumeGranularityTabs current={granularity} />
         <SpPivotTable
           pivot={leadVolumePivot}
           rowHeader={granularity === "day" ? "তারিখ" : granularity === "month" ? "মাস" : "বছর"}
           totalLeadsForFilter={kpis.totalLeads}
         />
-      </div>
+      </Panel>
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">
-          Sales Person x Area — সর্বমোট Lead রিপোর্ট
-        </h3>
-        <p className="mb-3 mt-1 text-xs text-muted">
-          প্রতিটা Sales person কোন এলাকায় কতগুলো Lead তৈরি করেছে (বর্তমান filter অনুযায়ী)
-        </p>
+      <Panel
+        title="Sales Person x Area — সর্বমোট Lead রিপোর্ট"
+        description="প্রতিটা Sales person কোন এলাকায় কতগুলো Lead তৈরি করেছে (বর্তমান filter অনুযায়ী)"
+      >
         <SpPivotTable pivot={areaPivot} rowHeader="এলাকা" totalLeadsForFilter={kpis.totalLeads} />
-      </div>
+      </Panel>
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">
-          Sales Person x Corporate/Home — Lead রিপোর্ট
-        </h3>
-        <p className="mb-3 mt-1 text-xs text-muted">
-          প্রতিটা Sales person Corporate না Home — কোন ধরনের লিড কতগুলো এনেছে (বর্তমান filter
-          অনুযায়ী)
-        </p>
+      <Panel
+        title="Sales Person x Corporate/Home — Lead রিপোর্ট"
+        description="প্রতিটা Sales person Corporate না Home — কোন ধরনের লিড কতগুলো এনেছে (বর্তমান filter অনুযায়ী)"
+      >
         <SpPivotTable
           pivot={leadConnPivot}
           rowHeader="Connection type"
           totalLeadsForFilter={kpis.totalLeads}
         />
-      </div>
+      </Panel>
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">
-          সর্বমোট Corporate ও Home Customer রিপোর্ট
-        </h3>
-        <p className="mb-3 mt-1 text-xs text-muted">
-          এই filter অনুযায়ী (Join date ভিত্তিক) স্থায়ী Customer-দের Corporate/Home বিভাজন, প্রতি
-          Sales person অনুযায়ী
-        </p>
+      <Panel
+        title="সর্বমোট Corporate ও Home Customer রিপোর্ট"
+        description="এই filter অনুযায়ী (Join date ভিত্তিক) স্থায়ী Customer-দের Corporate/Home বিভাজন, প্রতি Sales person অনুযায়ী"
+      >
         {customerConnPivot.grandTotal > 0 ? (
-          <div className="mb-4 grid grid-cols-3 gap-4">
-            <div className="rounded border border-line bg-paper p-3">
-              <div className="text-xs text-muted">সর্বমোট Customer</div>
-              <div className="text-xl font-semibold text-ink">{customerConnPivot.grandTotal}</div>
-            </div>
-            <div className="rounded border border-line bg-paper p-3">
-              <div className="text-xs text-muted">Corporate Customer</div>
-              <div className="text-xl font-semibold text-signal-dark">
-                {customerConnPivot.rows.find((r) => r.key === ConnectionType.CORPORATE)?.total ?? 0}
-              </div>
-            </div>
-            <div className="rounded border border-line bg-paper p-3">
-              <div className="text-xs text-muted">Home Customer</div>
-              <div className="text-xl font-semibold text-amber">
-                {customerConnPivot.rows.find((r) => r.key === ConnectionType.HOME)?.total ?? 0}
-              </div>
-            </div>
+          <div className="mb-4 grid gap-3.5 sm:grid-cols-3">
+            <KpiCard label="সর্বমোট Customer" value={customerConnPivot.grandTotal} />
+            <KpiCard
+              label="Corporate Customer"
+              accent="signal"
+              value={
+                customerConnPivot.rows.find((r) => r.key === ConnectionType.CORPORATE)?.total ?? 0
+              }
+            />
+            <KpiCard
+              label="Home Customer"
+              accent="amber"
+              value={customerConnPivot.rows.find((r) => r.key === ConnectionType.HOME)?.total ?? 0}
+            />
           </div>
         ) : null}
         <SpPivotTable pivot={customerConnPivot} rowHeader="Connection type" />
-      </div>
+      </Panel>
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">Sales person অনুযায়ী breakdown</h3>
+      <Panel title="Sales person অনুযায়ী breakdown">
         {spBreakdown.length === 0 && spBreakdownUnassignedCount === 0 ? (
-          <p className="py-5 text-center text-sm text-muted">এই filter-এ কোনো data নেই</p>
+          <EmptyState>এই filter-এ কোনো data নেই</EmptyState>
         ) : (
           <div className="overflow-x-auto">
             <table className="mt-3 w-full min-w-[700px] text-left text-sm">
               <thead>
-                <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+                <tr className="border-b border-line bg-[#F7F5EE] text-xs font-semibold uppercase tracking-[0.03em] text-muted">
                   <th className="px-3 py-2 font-medium">Sales person</th>
                   <th className="px-3 py-2 font-medium">Total leads</th>
                   <th className="px-3 py-2 font-medium">Won</th>
@@ -306,14 +287,13 @@ export default async function ReportPage({
           person ছাড়া (Unassigned) Lead এই টেবিলে আলাদা সারিতে দেখানো হয়, তাই এই টেবিলের Sales
           person সারিগুলোর সর্বমোট উপরের Total leads KPI-এর চেয়ে কম হতে পারে।
         </p>
-      </div>
+      </Panel>
 
-      <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">Lead source অনুযায়ী breakdown</h3>
+      <Panel title="Lead source অনুযায়ী breakdown">
         <div className="overflow-x-auto">
           <table className="mt-3 w-full min-w-[600px] text-left text-sm">
             <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
+              <tr className="border-b border-line bg-[#F7F5EE] text-xs font-semibold uppercase tracking-[0.03em] text-muted">
                 <th className="px-3 py-2 font-medium">Lead source</th>
                 <th className="px-3 py-2 font-medium">Total leads</th>
                 <th className="px-3 py-2 font-medium">Won</th>
@@ -336,7 +316,7 @@ export default async function ReportPage({
             </tbody>
           </table>
         </div>
-      </div>
-    </div>
+      </Panel>
+    </PageShell>
   );
 }

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getStatusBreakdown, summarizeLeadKpis } from "@/lib/reporting/reports";
 import { getCurrentUserContext } from "@/lib/scope";
@@ -23,17 +24,13 @@ export default async function DashboardPage() {
   const kpis = summarizeLeadKpis(breakdown);
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Dashboard</h1>
-        <p className="text-sm text-muted">
-          আজকের সেলস অবস্থা এক নজরে — সব হিসাব Leads থেকে অটো আপডেট হয়
-        </p>
-      </div>
-
+    <PageShell>
+      <PageHeader
+        title="Dashboard"
+        description="আজকের সেলস অবস্থা এক নজরে — সব হিসাব Leads থেকে অটো আপডেট হয়"
+      />
       <KpiCards kpis={kpis} />
-
       <StatusBreakdownPanel breakdown={breakdown} />
-    </div>
+    </PageShell>
   );
 }

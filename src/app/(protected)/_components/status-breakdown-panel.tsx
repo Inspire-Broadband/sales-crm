@@ -1,10 +1,18 @@
-import { LEAD_STATUS_DOT_CLASSES, LEAD_STATUS_LABELS } from "@/lib/leads/constants";
+import { TONE_FILL_CLASSES } from "@/components/ui/badge";
+import { Panel } from "@/components/ui/layout";
+import { LEAD_STATUS_TONES } from "@/components/ui/status-badge";
+import { LEAD_STATUS_LABELS } from "@/lib/leads/constants";
 import type { StatusBreakdownRow } from "@/lib/reporting/reports";
 
 /**
  * "Status breakdown" panel shared by the Dashboard and Report pages (Task
  * 11 items 9/10) — port of the prototype's status-row bar-chart block in
  * `renderDashboard`/`renderReport` (`reference/inspire-broadband-crm.html`).
+ *
+ * The bar/dot colours come from `LEAD_STATUS_TONES`, the same mapping the
+ * status badges use, so a status is one colour everywhere in the app —
+ * previously this panel had its own `LEAD_STATUS_DOT_CLASSES` map that
+ * could (and did) drift from the badge palette.
  */
 export function StatusBreakdownPanel({
   breakdown,
@@ -18,26 +26,25 @@ export function StatusBreakdownPanel({
   const maxCount = Math.max(1, ...breakdown.map((row) => row.count));
 
   return (
-    <div className="rounded border border-line bg-card p-4">
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
-      {description ? <p className="mb-3 mt-1 text-xs text-muted">{description}</p> : null}
-      <div className="mt-3 flex flex-col gap-2">
-        {breakdown.map((row) => (
-          <div key={row.status} className="flex items-center gap-3 text-sm">
-            <span
-              className={`h-2.5 w-2.5 shrink-0 rounded-full ${LEAD_STATUS_DOT_CLASSES[row.status]}`}
-            />
-            <span className="w-24 shrink-0 text-ink">{LEAD_STATUS_LABELS[row.status]}</span>
-            <span className="h-2 flex-1 overflow-hidden rounded-full bg-line">
-              <span
-                className={`block h-full rounded-full ${LEAD_STATUS_DOT_CLASSES[row.status]}`}
-                style={{ width: `${(row.count / maxCount) * 100}%` }}
-              />
-            </span>
-            <span className="w-10 shrink-0 text-right font-medium text-ink">{row.count}</span>
-          </div>
-        ))}
+    <Panel title={title} description={description}>
+      <div className="flex flex-col gap-2.5">
+        {breakdown.map((row) => {
+          const fill = TONE_FILL_CLASSES[LEAD_STATUS_TONES[row.status]];
+          return (
+            <div key={row.status} className="flex items-center gap-2.5 text-sm">
+              <span className={`size-2 shrink-0 rounded-full ${fill}`} />
+              <span className="w-24 shrink-0 text-ink-soft">{LEAD_STATUS_LABELS[row.status]}</span>
+              <span className="h-2 flex-1 overflow-hidden rounded-full bg-[#F0EEE3]">
+                <span
+                  className={`block h-full rounded-full ${fill}`}
+                  style={{ width: `${(row.count / maxCount) * 100}%` }}
+                />
+              </span>
+              <span className="w-8 shrink-0 text-right font-semibold text-ink">{row.count}</span>
+            </div>
+          );
+        })}
       </div>
-    </div>
+    </Panel>
   );
 }

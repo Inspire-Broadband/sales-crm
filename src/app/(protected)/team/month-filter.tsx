@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { filterControlClass } from "@/components/ui/field";
 
 /** `<input type="month">` filter, mirrors `StatusFilter`'s (`../leads/status-filter.tsx`) push-to-URL pattern. */
 export function MonthFilter({ month }: { month: string }) {
   const router = useRouter();
 
   return (
-    <label className="flex items-center gap-2 text-sm text-muted">
+    <label className="flex items-center gap-2 text-xs font-semibold text-ink-soft">
       মাস
       <input
         type="month"
@@ -17,7 +18,7 @@ export function MonthFilter({ month }: { month: string }) {
           const value = event.target.value;
           router.push(value ? `/team?month=${value}` : "/team");
         }}
-        className="rounded border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
+        className={filterControlClass}
       />
     </label>
   );
