@@ -55,3 +55,33 @@ export async function listScopedFollowUps(
 }
 
 export type ScopedFollowUpRow = Awaited<ReturnType<typeof listScopedFollowUps>>[number];
+
+/**
+ * Count of scoped, still-open follow-ups whose `followUpDate` is exactly
+ * `today` — the number shown on the sidebar's Follow-ups nav badge (Task
+ * 13), matching the prototype's `renderSidebar()` `dueToday` count.
+ *
+ * A dedicated `count` rather than `listScopedFollowUps(...).length`
+ * because the sidebar renders on *every* protected page: this must not
+ * drag the full follow-up list (with its `followUpHistory` include) into
+ * every request just to display one integer.
+ *
+ * `followUpDate` is stored as UTC midnight for the chosen calendar day
+ * (every write path parses `"YYYY-MM-DD"` as `T00:00:00.000Z`), so an
+ * exact-day match is a half-open `[today, tomorrow)` range.
+ */
+export async function countScopedFollowUpsDueToday(
+  ctx: UserContext,
+  today: string = todayAsDateInputValue(),
+): Promise<number> {
+  const start = new Date(`${today}T00:00:00.000Z`);
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+
+  return prisma.lead.count({
+    where: {
+      ...getScopedWhere(ctx),
+      status: { notIn: [...OPEN_STATUSES] },
+      followUpDate: { gte: start, lt: end },
+    },
+  });
+}

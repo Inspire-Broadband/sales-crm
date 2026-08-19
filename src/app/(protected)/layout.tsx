@@ -1,6 +1,12 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/auth";
+import { Feature } from "@/generated/prisma/enums";
+import { countScopedFollowUpsDueToday } from "@/lib/followups/queries";
+import { hasPermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUserContext } from "@/lib/scope";
+import { AppSidebar } from "./_components/app-sidebar";
+import { buildNavModel } from "./_components/nav-model";
+import { Topbar } from "./_components/topbar";
 
 /**
  * Wraps every route except `/login`, `/change-password`, and the NextAuth
@@ -14,16 +20,26 @@ import { prisma } from "@/lib/prisma";
  * `mustChangePassword`. Reading it fresh — instead of caching it in the
  * JWT — means an admin-forced password reset takes effect on the user's
  * very next request, not just at their next login.
+ *
+ * Task 13 turned this from a bare auth gate into the app's actual chrome:
+ * the permission-gated sidebar (`buildNavModel` + `AppSidebar`) and the
+ * user/logout topbar. `getCurrentUserContext` is wrapped in React `cache()`,
+ * so the same call inside each page under this layout re-uses this
+ * request's row rather than issuing a second query.
  */
 export default async function ProtectedLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  if (!session?.user) {
+  const ctx = await getCurrentUserContext();
+  if (!ctx) {
     redirect("/login");
   }
 
   const user = await prisma.user.findUnique({
-    where: { id: session.user.userId },
-    select: { mustChangePassword: true },
+    where: { id: ctx.userId },
+    select: {
+      name: true,
+      mustChangePassword: true,
+      linkedSalesPerson: { select: { name: true } },
+    },
   });
 
   // Session refers to a user that no longer exists (e.g. deleted after the
@@ -36,5 +52,27 @@ export default async function ProtectedLayout({ children }: { children: React.Re
     redirect("/change-password");
   }
 
-  return <>{children}</>;
+  // Only pay for the badge count when the user can actually see the
+  // Follow-ups nav item.
+  const followUpsDueToday = hasPermission(ctx, Feature.FOLLOWUP, "view")
+    ? await countScopedFollowUpsDueToday(ctx)
+    : 0;
+
+  const nav = buildNavModel(ctx, followUpsDueToday);
+
+  return (
+    <div className="flex min-h-dvh w-full flex-col md:flex-row">
+      <div className="md:sticky md:top-0 md:h-dvh">
+        <AppSidebar nav={nav} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Topbar
+          name={user.name}
+          roleName={ctx.role.name}
+          scopeName={user.linkedSalesPerson?.name ?? null}
+        />
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+    </div>
+  );
 }
