@@ -6,6 +6,8 @@ import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople, getScopedSalesPersonById } from "@/lib/team/queries";
 import { updateSalesPerson } from "../../actions";
 import { SalesPersonForm } from "../../sales-person-form";
+import Link from "next/link";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 
 /** `"YYYY-MM"` for the current local month — matches `../../page.tsx`'s default. */
 function currentMonthValue(): string {
@@ -40,8 +42,8 @@ export default async function EditSalesPersonPage({ params }: { params: Promise<
   const updateSalesPersonWithId = updateSalesPerson.bind(null, salesPerson.id);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <h1 className="text-xl font-semibold text-ink">Sales person সম্পাদনা করুন</h1>
+    <PageShell className="mx-auto w-full max-w-2xl">
+      <PageHeader title="Sales person সম্পাদনা করুন" />
       <SalesPersonForm
         salesPerson={salesPerson}
         action={updateSalesPersonWithId}
@@ -50,6 +52,12 @@ export default async function EditSalesPersonPage({ params }: { params: Promise<
         targetHistory={salesPerson.targets}
         submitLabel="আপডেট করুন"
       />
-    </div>
+      <Link
+        href="/team"
+        className="self-start text-xs font-semibold text-signal-dark hover:underline"
+      >
+        &larr; Sales team-এ ফিরে যান
+      </Link>
+    </PageShell>
   );
 }

@@ -2,6 +2,9 @@
 
 import { useActionState } from "react";
 import { INITIAL_USER_FORM_STATE, type UserFormState } from "./user-form-state";
+import { Button } from "@/components/ui/button";
+import { fieldErrorClass, inputClass, labelClass } from "@/components/ui/field";
+import { Callout } from "@/components/ui/layout";
 
 export interface UserFormValues {
   id: string;
@@ -19,10 +22,13 @@ interface UserFormProps {
   submitLabel: string;
 }
 
-const inputClass =
-  "rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
-const labelClass = "text-sm font-medium text-ink-soft";
-const fieldClass = "flex flex-col gap-1";
+/**
+ * Task 13: the input/label styling now comes from the shared design system
+ * (`@/components/ui/field`) instead of a per-form copy of the same class
+ * string — four forms had drifted into four near-identical definitions.
+ * `fieldClass` stays local: it's just this form's row spacing.
+ */
+const fieldClass = "flex flex-col gap-1.5";
 
 /** Create/edit form for a `User` — password is required on create, optional ("leave blank to keep") on edit, and never pre-filled/echoed back. */
 export function UserForm({ user, roles, salesPeople, action, submitLabel }: UserFormProps) {
@@ -43,7 +49,7 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           className={inputClass}
         />
         {state.fieldErrors.name ? (
-          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.name}</p>
         ) : null}
       </div>
 
@@ -60,7 +66,7 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           className={inputClass}
         />
         {state.fieldErrors.username ? (
-          <p className="text-xs text-coral">{state.fieldErrors.username}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.username}</p>
         ) : null}
       </div>
 
@@ -81,7 +87,7 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           className={inputClass}
         />
         {state.fieldErrors.password ? (
-          <p className="text-xs text-coral">{state.fieldErrors.password}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.password}</p>
         ) : null}
       </div>
 
@@ -106,7 +112,7 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           ))}
         </select>
         {state.fieldErrors.roleId ? (
-          <p className="text-xs text-coral">{state.fieldErrors.roleId}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.roleId}</p>
         ) : null}
       </div>
 
@@ -134,19 +140,15 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
       </div>
 
       {state.error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {state.error}
-        </div>
+        </Callout>
       ) : null}
 
       <div className="mt-2 flex justify-end gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" variant="primary" disabled={isPending}>
           {isPending ? "..." : submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

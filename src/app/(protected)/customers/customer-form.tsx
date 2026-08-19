@@ -6,6 +6,9 @@ import { CONNECTION_TYPE_LABELS, CONNECTION_TYPE_ORDER } from "@/lib/leads/const
 import { CONNECTION_STATUS_LABELS, CONNECTION_STATUS_ORDER } from "@/lib/customers/constants";
 import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
 import { INITIAL_CUSTOMER_FORM_STATE, type CustomerFormState } from "./customer-form-state";
+import { Button } from "@/components/ui/button";
+import { fieldErrorClass, inputClass, labelClass } from "@/components/ui/field";
+import { Callout } from "@/components/ui/layout";
 
 export interface CustomerFormValues {
   id: string;
@@ -28,10 +31,13 @@ interface CustomerFormProps {
   submitLabel: string;
 }
 
-const inputClass =
-  "rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
-const labelClass = "text-sm font-medium text-ink-soft";
-const fieldClass = "flex flex-col gap-1";
+/**
+ * Task 13: the input/label styling now comes from the shared design system
+ * (`@/components/ui/field`) instead of a per-form copy of the same class
+ * string — four forms had drifted into four near-identical definitions.
+ * `fieldClass` stays local: it's just this form's row spacing.
+ */
+const fieldClass = "flex flex-col gap-1.5";
 
 export function CustomerForm({ customer, salesPeople, action, submitLabel }: CustomerFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_CUSTOMER_FORM_STATE);
@@ -51,7 +57,7 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
           className={inputClass}
         />
         {state.fieldErrors.name ? (
-          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.name}</p>
         ) : null}
       </div>
 
@@ -71,7 +77,7 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
             className={inputClass}
           />
           {state.fieldErrors.phone ? (
-            <p className="text-xs text-coral">{state.fieldErrors.phone}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.phone}</p>
           ) : null}
         </div>
         <div className={fieldClass}>
@@ -116,7 +122,7 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
             className={inputClass}
           />
           {state.fieldErrors.bill ? (
-            <p className="text-xs text-coral">{state.fieldErrors.bill}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.bill}</p>
           ) : null}
         </div>
       </div>
@@ -190,7 +196,7 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
           className={inputClass}
         />
         {state.fieldErrors.joinDate ? (
-          <p className="text-xs text-coral">{state.fieldErrors.joinDate}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.joinDate}</p>
         ) : null}
       </div>
 
@@ -208,19 +214,15 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
       </div>
 
       {state.error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {state.error}
-        </div>
+        </Callout>
       ) : null}
 
       <div className="mt-2 flex justify-end gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" variant="primary" disabled={isPending}>
           {isPending ? "..." : submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

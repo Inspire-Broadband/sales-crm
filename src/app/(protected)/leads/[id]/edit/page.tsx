@@ -6,6 +6,8 @@ import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { updateLead } from "../../actions";
 import { LeadForm } from "../../lead-form";
+import Link from "next/link";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 
 export default async function EditLeadPage({ params }: { params: Promise<{ id: string }> }) {
   const ctx = await getCurrentUserContext();
@@ -28,8 +30,8 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
   const updateLeadWithId = updateLead.bind(null, lead.id);
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <h1 className="text-xl font-semibold text-ink">Lead সম্পাদনা করুন</h1>
+    <PageShell className="mx-auto w-full max-w-2xl">
+      <PageHeader title="Lead সম্পাদনা করুন" />
       <LeadForm
         lead={lead}
         action={updateLeadWithId}
@@ -38,6 +40,12 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
         boothLocations={boothLocations}
         submitLabel="আপডেট করুন"
       />
-    </div>
+      <Link
+        href="/leads"
+        className="self-start text-xs font-semibold text-signal-dark hover:underline"
+      >
+        &larr; Leads-এ ফিরে যান
+      </Link>
+    </PageShell>
   );
 }

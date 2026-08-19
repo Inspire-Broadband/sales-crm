@@ -2,6 +2,9 @@
 
 import { useActionState } from "react";
 import { INITIAL_SALES_PERSON_FORM_STATE, type SalesPersonFormState } from "./team-form-state";
+import { Button } from "@/components/ui/button";
+import { fieldErrorClass, inputClass, labelClass } from "@/components/ui/field";
+import { Callout } from "@/components/ui/layout";
 
 export interface SalesPersonFormValues {
   id: string;
@@ -21,10 +24,13 @@ interface SalesPersonFormProps {
   submitLabel: string;
 }
 
-const inputClass =
-  "rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
-const labelClass = "text-sm font-medium text-ink-soft";
-const fieldClass = "flex flex-col gap-1";
+/**
+ * Task 13: the input/label styling now comes from the shared design system
+ * (`@/components/ui/field`) instead of a per-form copy of the same class
+ * string — four forms had drifted into four near-identical definitions.
+ * `fieldClass` stays local: it's just this form's row spacing.
+ */
+const fieldClass = "flex flex-col gap-1.5";
 
 export function SalesPersonForm({
   salesPerson,
@@ -51,7 +57,7 @@ export function SalesPersonForm({
           className={inputClass}
         />
         {state.fieldErrors.name ? (
-          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.name}</p>
         ) : null}
       </div>
 
@@ -82,7 +88,7 @@ export function SalesPersonForm({
             className={inputClass}
           />
           {state.fieldErrors.month ? (
-            <p className="text-xs text-coral">{state.fieldErrors.month}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.month}</p>
           ) : null}
         </div>
         <div className={fieldClass}>
@@ -100,7 +106,7 @@ export function SalesPersonForm({
             className={inputClass}
           />
           {state.fieldErrors.targetAmount ? (
-            <p className="text-xs text-coral">{state.fieldErrors.targetAmount}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.targetAmount}</p>
           ) : null}
         </div>
       </div>
@@ -119,19 +125,15 @@ export function SalesPersonForm({
       ) : null}
 
       {state.error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {state.error}
-        </div>
+        </Callout>
       ) : null}
 
       <div className="mt-2 flex justify-end gap-3">
-        <button
-          type="submit"
-          disabled={isPending}
-          className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" variant="primary" disabled={isPending}>
           {isPending ? "..." : submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

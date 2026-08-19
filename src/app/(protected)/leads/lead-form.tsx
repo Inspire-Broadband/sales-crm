@@ -13,6 +13,9 @@ import {
 import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
 import { INITIAL_LEAD_FORM_STATE, type LeadFormState } from "./lead-form-state";
 import { usePhoneDuplicateCheck } from "./use-phone-duplicate-check";
+import { Button } from "@/components/ui/button";
+import { fieldErrorClass, inputClass, labelClass } from "@/components/ui/field";
+import { Callout } from "@/components/ui/layout";
 
 export interface LeadFormValues {
   id: string;
@@ -42,10 +45,13 @@ interface LeadFormProps {
   submitLabel: string;
 }
 
-const inputClass =
-  "rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
-const labelClass = "text-sm font-medium text-ink-soft";
-const fieldClass = "flex flex-col gap-1";
+/**
+ * Task 13: the input/label styling now comes from the shared design system
+ * (`@/components/ui/field`) instead of a per-form copy of the same class
+ * string — four forms had drifted into four near-identical definitions.
+ * `fieldClass` stays local: it's just this form's row spacing.
+ */
+const fieldClass = "flex flex-col gap-1.5";
 
 export function LeadForm({
   lead,
@@ -78,7 +84,7 @@ export function LeadForm({
           className={inputClass}
         />
         {state.fieldErrors.entryDate ? (
-          <p className="text-xs text-coral">{state.fieldErrors.entryDate}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.entryDate}</p>
         ) : null}
       </div>
 
@@ -95,7 +101,7 @@ export function LeadForm({
           className={inputClass}
         />
         {state.fieldErrors.name ? (
-          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+          <p className={fieldErrorClass}>{state.fieldErrors.name}</p>
         ) : null}
       </div>
 
@@ -116,7 +122,7 @@ export function LeadForm({
             className={inputClass}
           />
           {state.fieldErrors.phone ? (
-            <p className="text-xs text-coral">{state.fieldErrors.phone}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.phone}</p>
           ) : null}
         </div>
         <div className={fieldClass}>
@@ -147,9 +153,9 @@ export function LeadForm({
       </div>
 
       {phoneDuplicate.message ? (
-        <div className="-mt-2 rounded bg-coral-tint px-3 py-2 text-xs font-semibold leading-relaxed text-coral">
+        <Callout tone="warning" role="status" className="-mt-2 text-xs font-semibold">
           {phoneDuplicate.message}
-        </div>
+        </Callout>
       ) : null}
 
       <div className="grid grid-cols-2 gap-4">
@@ -205,7 +211,7 @@ export function LeadForm({
             ))}
           </datalist>
           {state.fieldErrors.boothLocation ? (
-            <p className="text-xs text-coral">{state.fieldErrors.boothLocation}</p>
+            <p className={fieldErrorClass}>{state.fieldErrors.boothLocation}</p>
           ) : null}
         </div>
       ) : null}
@@ -310,20 +316,15 @@ export function LeadForm({
       </div>
 
       {state.error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {state.error}
-        </div>
+        </Callout>
       ) : null}
 
       <div className="mt-2 flex justify-end gap-3">
-        <button
-          type="submit"
-          disabled={blockSubmit}
-          title={phoneDuplicate.duplicate ? "এই ফোন নম্বর দিয়ে ইতিমধ্যে একটি Lead আছে" : undefined}
-          className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-        >
+        <Button type="submit" variant="primary" disabled={blockSubmit}>
           {isPending ? "..." : submitLabel}
-        </button>
+        </Button>
       </div>
     </form>
   );

@@ -1,8 +1,10 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
+import { Button } from "@/components/ui/button";
 import { ChangePasswordForm } from "./change-password-form";
 import { logoutAction } from "./actions";
 
+/** Forced password change — same card treatment as `/login`, which is the only other screen outside the app shell. */
 export default async function ChangePasswordPage() {
   const session = await auth();
   if (!session?.user) {
@@ -10,21 +12,25 @@ export default async function ChangePasswordPage() {
   }
 
   return (
-    <div className="flex flex-1 items-center justify-center bg-paper px-4 py-12">
-      <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <h1 className="text-xl font-semibold text-ink">Password পরিবর্তন করুন</h1>
-          <p className="mt-1 text-sm text-ink-soft">
-            নিরাপত্তার জন্য প্রথমবার Login করার পর নতুন Password সেট করতে হবে।
-          </p>
-        </div>
+    <div
+      className="flex flex-1 items-center justify-center px-5 py-12"
+      style={{
+        background:
+          "radial-gradient(circle at top left, var(--color-signal-tint), var(--color-paper))",
+      }}
+    >
+      <div className="w-full max-w-[360px] rounded-2xl border border-line bg-card px-8 py-9 text-center shadow-[0_20px_50px_rgba(18,33,59,0.08)]">
+        <h1 className="text-lg font-bold text-ink">Password পরিবর্তন করুন</h1>
+        <p className="mb-5 mt-1 text-sm text-muted">
+          নিরাপত্তার জন্য প্রথমবার Login করার পর নতুন Password সেট করতে হবে।
+        </p>
 
         <ChangePasswordForm />
 
-        <form action={logoutAction} className="mt-4 text-center">
-          <button type="submit" className="text-xs text-muted underline hover:text-ink-soft">
+        <form action={logoutAction} className="mt-3">
+          <Button type="submit" variant="ghost" size="sm">
             Logout
-          </button>
+          </Button>
         </form>
       </div>
     </div>

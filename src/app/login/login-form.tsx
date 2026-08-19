@@ -1,6 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, inputClass } from "@/components/ui/field";
+import { Callout } from "@/components/ui/layout";
 import { loginAction, type LoginFormState } from "./actions";
 
 const initialState: LoginFormState = { error: null };
@@ -9,27 +12,21 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
   const [state, formAction, isPending] = useActionState(loginAction, initialState);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={formAction} className="flex flex-col gap-3.5 text-left">
       <input type="hidden" name="callbackUrl" value={callbackUrl} />
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="username" className="text-sm font-medium text-ink-soft">
-          Username
-        </label>
+      <Field label="Username" htmlFor="username">
         <input
           id="username"
           name="username"
           placeholder="username"
           autoComplete="username"
           required
-          className="rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal"
+          className={inputClass}
         />
-      </div>
+      </Field>
 
-      <div className="flex flex-col gap-1">
-        <label htmlFor="password" className="text-sm font-medium text-ink-soft">
-          Password
-        </label>
+      <Field label="Password" htmlFor="password">
         <input
           id="password"
           name="password"
@@ -37,23 +34,19 @@ export function LoginForm({ callbackUrl }: { callbackUrl: string }) {
           placeholder="••••••••"
           autoComplete="current-password"
           required
-          className="rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal"
+          className={inputClass}
         />
-      </div>
+      </Field>
 
       {state.error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {state.error}
-        </div>
+        </Callout>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={isPending}
-        className="mt-1 w-full rounded bg-signal px-4 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:opacity-60"
-      >
+      <Button type="submit" variant="primary" disabled={isPending} className="mt-1 w-full">
         {isPending ? "..." : "Login"}
-      </button>
+      </Button>
     </form>
   );
 }

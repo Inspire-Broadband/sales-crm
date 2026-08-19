@@ -6,6 +6,8 @@ import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople } from "@/lib/team/queries";
 import { createSalesPerson } from "../actions";
 import { SalesPersonForm } from "../sales-person-form";
+import Link from "next/link";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 
 /** `"YYYY-MM"` for the current local month — matches `page.tsx`'s default (same rationale as `todayAsDateInputValue`, see `src/lib/format.ts`). */
 function currentMonthValue(): string {
@@ -25,13 +27,19 @@ export default async function NewSalesPersonPage() {
   if (!canManageSalesPeople(ctx)) redirect("/team");
 
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
-      <h1 className="text-xl font-semibold text-ink">নতুন Sales person যোগ করুন</h1>
+    <PageShell className="mx-auto w-full max-w-2xl">
+      <PageHeader title="নতুন Sales person যোগ করুন" />
       <SalesPersonForm
         action={createSalesPerson}
         defaultTargetMonth={currentMonthValue()}
         submitLabel="যোগ করুন"
       />
-    </div>
+      <Link
+        href="/team"
+        className="self-start text-xs font-semibold text-signal-dark hover:underline"
+      >
+        &larr; Sales team-এ ফিরে যান
+      </Link>
+    </PageShell>
   );
 }
