@@ -6,7 +6,7 @@ import { Feature } from "@/generated/prisma/enums";
 import { createUser, deleteUser, updateUser } from "@/lib/admin-users/queries";
 import { hashPassword } from "@/lib/auth/password";
 import { ForbiddenError, requirePermission } from "@/lib/permissions";
-import { roleHasPermission } from "@/lib/roles/queries";
+import { roleHasFullAccess } from "@/lib/roles/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { createUserSchema, updateUserSchema } from "@/lib/validation/user";
 import type { UserFormState } from "./user-form-state";
@@ -108,12 +108,18 @@ export async function updateUserAction(
   // admin reassigning their OWN account to a role that can't manage Admin
   // Users, with no recovery path once seeding no longer resets Permission
   // rows on restart (see prisma/seed.ts). Checks the *target* role's actual
-  // ADMIN_USERS.write permission, not "is this the same role" — switching
-  // to a different role that still carries ADMIN_USERS.write is fine.
-  if (
-    id === ctx.userId &&
-    !(await roleHasPermission(data.roleId, Feature.ADMIN_USERS, "write"))
-  ) {
+  // ADMIN_USERS permissions, not "is this the same role" — switching to a
+  // different role that still carries both view and write on ADMIN_USERS
+  // is fine.
+  //
+  // Requires BOTH view and write, not just write: `/admin/users` (this
+  // feature's own page) gates on the VIEW permission
+  // (`requirePermissionOrRedirect(ctx, Feature.ADMIN_USERS, "view")` in
+  // `admin/users/page.tsx`), not write. A write-only check let an admin
+  // save a role with `ADMIN_USERS: {view: false, write: true}` on
+  // themselves — the guard would pass, but the page's view gate would then
+  // redirect them away from Admin Users entirely, with no in-app path back.
+  if (id === ctx.userId && !(await roleHasFullAccess(data.roleId, Feature.ADMIN_USERS))) {
     return SELF_ROLE_LOCKOUT_STATE;
   }
 

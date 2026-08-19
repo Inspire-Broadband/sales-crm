@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 import { Feature } from "@/generated/prisma/enums";
 import type { RolePermissionsValues } from "@/lib/validation/role";
 import { ALL_FEATURES } from "../../../prisma/seed-data";
-import { buildAllOffPermissionRows, canDeleteRole, permissionRowsGrant } from "./queries";
+import {
+  buildAllOffPermissionRows,
+  canDeleteRole,
+  permissionRowsGrant,
+  permissionRowsGrantFully,
+} from "./queries";
 
 describe("buildAllOffPermissionRows", () => {
   it("returns exactly one row per Feature, all flags false — the '+ নতুন Role' default", () => {
@@ -86,5 +91,46 @@ describe("permissionRowsGrant", () => {
     }));
     expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "view")).toBe(true);
     expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "write")).toBe(false);
+  });
+});
+
+/**
+ * Final-review re-review finding: the prior write-only self-lockout guard
+ * in `saveRolePermissions` (`app/(protected)/admin/roles/actions.ts`) let
+ * an admin save `ROLE_MANAGEMENT: {view: false, write: true}` on their own
+ * role — passing a write-only check but still tripping `/admin/roles`'s
+ * VIEW gate (`admin/roles/page.tsx`), leaving them locked out of the page
+ * with no in-app recovery. `permissionRowsGrantFully` is the fix: the
+ * guard now requires BOTH view and write.
+ */
+describe("permissionRowsGrantFully", () => {
+  function rowsWith(feature: Feature, view: boolean, write: boolean): RolePermissionsValues {
+    return ALL_FEATURES.map((f) => ({
+      feature: f,
+      view: f === feature ? view : true,
+      read: true,
+      write: f === feature ? write : true,
+      delete: true,
+    }));
+  }
+
+  it("is true when the feature's row grants both view and write", () => {
+    const rows = rowsWith(Feature.ROLE_MANAGEMENT, true, true);
+    expect(permissionRowsGrantFully(rows, Feature.ROLE_MANAGEMENT)).toBe(true);
+  });
+
+  it("is false when write is granted but view is not — the exact shape the prior write-only guard missed", () => {
+    const rows = rowsWith(Feature.ROLE_MANAGEMENT, false, true);
+    expect(permissionRowsGrantFully(rows, Feature.ROLE_MANAGEMENT)).toBe(false);
+  });
+
+  it("is false when view is granted but write is not", () => {
+    const rows = rowsWith(Feature.ROLE_MANAGEMENT, true, false);
+    expect(permissionRowsGrantFully(rows, Feature.ROLE_MANAGEMENT)).toBe(false);
+  });
+
+  it("is false when neither is granted", () => {
+    const rows = rowsWith(Feature.ROLE_MANAGEMENT, false, false);
+    expect(permissionRowsGrantFully(rows, Feature.ROLE_MANAGEMENT)).toBe(false);
   });
 });

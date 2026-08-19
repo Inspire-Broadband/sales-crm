@@ -6,7 +6,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Feature } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { ALL_FEATURES } from "../../../prisma/seed-data";
-import { createRoleWithAllOff, deleteRole, roleHasPermission, updateRolePermissions } from "./queries";
+import {
+  createRoleWithAllOff,
+  deleteRole,
+  roleHasFullAccess,
+  roleHasPermission,
+  updateRolePermissions,
+} from "./queries";
 import type { RolePermissionsValues } from "@/lib/validation/role";
 
 /** A full, valid 10-row permission payload (matches `rolePermissionsSchema`'s shape) with everything on `LEADS` flipped true. */
@@ -132,5 +138,72 @@ describe("roleHasPermission (real Postgres)", () => {
     expect(await roleHasPermission("nonexistent-role-id", Feature.ADMIN_USERS, "write")).toBe(
       false,
     );
+  });
+});
+
+/**
+ * Final-review re-review finding: `updateUserAction`'s self-lockout guard
+ * (`app/(protected)/admin/users/actions.ts`) used to check only
+ * `ADMIN_USERS.write` on the target role before letting an admin reassign
+ * their own account to it — but `/admin/users` (`admin/users/page.tsx`)
+ * gates the whole page on the VIEW permission, so a role with `write` but
+ * not `view` passed the old guard while still locking the admin out of the
+ * page entirely. `roleHasFullAccess` requires both, against a real
+ * Postgres read (not the caller's possibly-stale `UserContext` snapshot).
+ */
+describe("roleHasFullAccess (real Postgres)", () => {
+  const createdRoleIds: string[] = [];
+
+  afterEach(async () => {
+    for (const id of createdRoleIds.splice(0)) {
+      await prisma.role.deleteMany({ where: { id } });
+    }
+  });
+
+  it("is true when the role grants both view and write", async () => {
+    const created = await createRoleWithAllOff("Roles Fix Test — Full ADMIN_USERS access");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    await prisma.permission.update({
+      where: { roleId_feature: { roleId: created.role.id, feature: Feature.ADMIN_USERS } },
+      data: { view: true, write: true },
+    });
+
+    expect(await roleHasFullAccess(created.role.id, Feature.ADMIN_USERS)).toBe(true);
+  });
+
+  it("is false when the role grants write but not view — the exact shape the prior write-only guard missed", async () => {
+    const created = await createRoleWithAllOff("Roles Fix Test — Write only, no view");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    await prisma.permission.update({
+      where: { roleId_feature: { roleId: created.role.id, feature: Feature.ADMIN_USERS } },
+      data: { view: false, write: true },
+    });
+
+    expect(await roleHasFullAccess(created.role.id, Feature.ADMIN_USERS)).toBe(false);
+  });
+
+  it("is false when the role grants view but not write", async () => {
+    const created = await createRoleWithAllOff("Roles Fix Test — View only, no write");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    await prisma.permission.update({
+      where: { roleId_feature: { roleId: created.role.id, feature: Feature.ADMIN_USERS } },
+      data: { view: true, write: false },
+    });
+
+    expect(await roleHasFullAccess(created.role.id, Feature.ADMIN_USERS)).toBe(false);
+  });
+
+  it("is false when a brand-new '+ নতুন Role' (all-off) is checked", async () => {
+    const created = await createRoleWithAllOff("Roles Fix Test — All-off role");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    expect(await roleHasFullAccess(created.role.id, Feature.ADMIN_USERS)).toBe(false);
   });
 });

@@ -90,6 +90,26 @@ export async function roleHasPermission(
 }
 
 /**
+ * Does `roleId` grant BOTH `view` and `write` on `feature`? Used by
+ * `updateUserAction`'s self-lockout guard
+ * (`app/(protected)/admin/users/actions.ts`) to require the *target* role
+ * retain enough ADMIN_USERS access for the calling admin to both SEE and
+ * USE the feature after reassigning themselves to it — not just `write`
+ * alone. `/admin/users` (`admin/users/page.tsx`) gates the whole page on
+ * the VIEW permission, so a role with `write` but not `view` would pass a
+ * write-only check yet still redirect the admin away from the page
+ * entirely, with no in-app path back (Final-review re-review finding: the
+ * prior write-only guard missed this).
+ */
+export async function roleHasFullAccess(roleId: string, feature: Feature): Promise<boolean> {
+  const [hasView, hasWrite] = await Promise.all([
+    roleHasPermission(roleId, feature, "view"),
+    roleHasPermission(roleId, feature, "write"),
+  ]);
+  return hasView && hasWrite;
+}
+
+/**
  * Pure in-memory counterpart of `roleHasPermission`, over an
  * already-in-hand `RolePermissionsValues` payload rather than a database
  * read — used by `saveRolePermissions`'s self-lockout guard
@@ -105,6 +125,26 @@ export function permissionRowsGrant(
   action: PermissionAction,
 ): boolean {
   return rows.find((row) => row.feature === feature)?.[action] ?? false;
+}
+
+/**
+ * Does `rows` grant BOTH `view` and `write` on `feature`? Used by
+ * `saveRolePermissions`'s self-lockout guard
+ * (`app/(protected)/admin/roles/actions.ts`) to require the calling
+ * admin's own role retain enough ROLE_MANAGEMENT access to both SEE and
+ * USE Role Management after the save — not just `write` alone.
+ * `/admin/roles` (`admin/roles/page.tsx`) gates the whole page on the VIEW
+ * permission, and `role-editor.tsx` lets `view` be toggled off
+ * independently of `write`, so a write-only check let an admin save
+ * `{view: false, write: true}` on ROLE_MANAGEMENT for their own role — it
+ * would pass a write-only guard, but the page's view gate would then
+ * redirect them away from Role Management entirely, with no in-app path
+ * back (Final-review re-review finding: the prior write-only guard missed
+ * this). Same DB-free/pure counterpart relationship to `roleHasFullAccess`
+ * as `permissionRowsGrant` has to `roleHasPermission`.
+ */
+export function permissionRowsGrantFully(rows: RolePermissionsValues, feature: Feature): boolean {
+  return permissionRowsGrant(rows, feature, "view") && permissionRowsGrant(rows, feature, "write");
 }
 
 /** `{id, name}` for every `Role` — the Admin Users form's "Role" `<select>` options. */

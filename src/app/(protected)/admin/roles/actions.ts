@@ -7,7 +7,7 @@ import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import {
   createRoleWithAllOff,
   deleteRole as deleteRoleQuery,
-  permissionRowsGrant,
+  permissionRowsGrantFully,
   updateRolePermissions,
   type RoleDeleteResult,
   type RoleMutationResult,
@@ -21,7 +21,7 @@ const PERMISSION_ERROR: RoleMutationResult = {
 };
 
 const SELF_ROLE_MANAGEMENT_LOCKOUT_ERROR =
-  "নিজের বর্তমান Role থেকে Role Management-এর write অনুমতি বাদ দেওয়া যাবে না — এতে আপনি নিজেই আর Role পরিচালনা করতে পারবেন না।";
+  "নিজের বর্তমান Role থেকে Role Management-এর view বা write অনুমতি বাদ দেওয়া যাবে না — এতে আপনি নিজেই আর Role Management দেখতে বা পরিচালনা করতে পারবেন না।";
 
 /**
  * "+ নতুন Role": creates a role with all permissions off (Task 10's
@@ -82,15 +82,27 @@ export async function saveRolePermissions(
   }
 
   // Self-lockout guard: reject a Save that would strip ROLE_MANAGEMENT
-  // write access from the role the CALLING admin currently holds — mirrors
-  // deleteUserAction's self-delete guard and deleteRole's last-role guard
-  // in closing off a self-lockout path those didn't cover. Only applies
-  // when the role being saved is the caller's own current role; an admin
-  // editing a *different* role's permissions (including stripping that
-  // other role's ROLE_MANAGEMENT access entirely) is unaffected.
+  // view or write access from the role the CALLING admin currently holds —
+  // mirrors deleteUserAction's self-delete guard and deleteRole's
+  // last-role guard in closing off a self-lockout path those didn't cover.
+  // Only applies when the role being saved is the caller's own current
+  // role; an admin editing a *different* role's permissions (including
+  // stripping that other role's ROLE_MANAGEMENT access entirely) is
+  // unaffected.
+  //
+  // Requires BOTH view and write, not just write: `/admin/roles` (this
+  // feature's own page) gates on the VIEW permission
+  // (`requirePermissionOrRedirect(ctx, Feature.ROLE_MANAGEMENT, "view")` in
+  // `admin/roles/page.tsx`), and `role-editor.tsx` lets every flag —
+  // including `view` — be toggled freely. A write-only check let an admin
+  // save `ROLE_MANAGEMENT: {view: false, write: true}` on their own role —
+  // the guard would pass, but the page's view gate would then redirect
+  // them away from Role Management entirely, with no in-app path back (and,
+  // since re-seeding no longer resets Permission rows on restart, no
+  // restart-based recovery either).
   if (
     roleId === ctx.role.id &&
-    !permissionRowsGrant(parsed.data, Feature.ROLE_MANAGEMENT, "write")
+    !permissionRowsGrantFully(parsed.data, Feature.ROLE_MANAGEMENT)
   ) {
     return { ok: false, error: SELF_ROLE_MANAGEMENT_LOCKOUT_ERROR };
   }
