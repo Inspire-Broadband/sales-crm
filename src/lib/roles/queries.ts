@@ -1,5 +1,6 @@
 import { Prisma } from "@/generated/prisma/client";
 import { Feature } from "@/generated/prisma/enums";
+import type { PermissionAction } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import type { RolePermissionsValues } from "@/lib/validation/role";
 import { ALL_FEATURES } from "../../../prisma/seed-data";
@@ -64,6 +65,46 @@ export function buildAllOffPermissionRows(): (PermissionFlags & { feature: Featu
  */
 export function canDeleteRole(totalRoleCount: number): boolean {
   return totalRoleCount > 1;
+}
+
+/**
+ * Does `roleId` currently grant `action` on `feature`? A real Postgres read
+ * against the live `Permission` table (not the caller's own, possibly
+ * stale, `UserContext.role.permissions` snapshot) — used by
+ * `updateUserAction`'s self-lockout guard
+ * (`app/(protected)/admin/users/actions.ts`) to check the *new* role being
+ * assigned, not the caller's current one, before letting an admin
+ * reassign their own account. `null` (row missing, or role doesn't exist)
+ * reads as "no", same as `hasPermission`'s (`@/lib/permissions.ts`)
+ * "missing row treated as no access" convention.
+ */
+export async function roleHasPermission(
+  roleId: string,
+  feature: Feature,
+  action: PermissionAction,
+): Promise<boolean> {
+  const permission = await prisma.permission.findUnique({
+    where: { roleId_feature: { roleId, feature } },
+  });
+  return permission?.[action] ?? false;
+}
+
+/**
+ * Pure in-memory counterpart of `roleHasPermission`, over an
+ * already-in-hand `RolePermissionsValues` payload rather than a database
+ * read — used by `saveRolePermissions`'s self-lockout guard
+ * (`app/(protected)/admin/roles/actions.ts`) to check whether the *edits
+ * about to be saved* would strip `action` on `feature` from the role being
+ * saved, before those edits ever reach `updateRolePermissions`. Same
+ * "missing row (shouldn't happen — `rolePermissionsSchema` requires all
+ * ten) reads as no access" convention as `roleHasPermission`.
+ */
+export function permissionRowsGrant(
+  rows: RolePermissionsValues,
+  feature: Feature,
+  action: PermissionAction,
+): boolean {
+  return rows.find((row) => row.feature === feature)?.[action] ?? false;
 }
 
 /** `{id, name}` for every `Role` — the Admin Users form's "Role" `<select>` options. */

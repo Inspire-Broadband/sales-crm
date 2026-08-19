@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Feature } from "@/generated/prisma/enums";
+import type { RolePermissionsValues } from "@/lib/validation/role";
 import { ALL_FEATURES } from "../../../prisma/seed-data";
-import { buildAllOffPermissionRows, canDeleteRole } from "./queries";
+import { buildAllOffPermissionRows, canDeleteRole, permissionRowsGrant } from "./queries";
 
 describe("buildAllOffPermissionRows", () => {
   it("returns exactly one row per Feature, all flags false — the '+ নতুন Role' default", () => {
@@ -38,5 +39,52 @@ describe("canDeleteRole", () => {
   it("is true when more than one role exists", () => {
     expect(canDeleteRole(2)).toBe(true);
     expect(canDeleteRole(3)).toBe(true);
+  });
+});
+
+/**
+ * Final-review Important finding 5 (second half): `saveRolePermissions`
+ * (`app/(protected)/admin/roles/actions.ts`) uses this to reject a Save
+ * that would strip `ROLE_MANAGEMENT.write` from the CALLING admin's own
+ * currently-held role, before the edit ever reaches `updateRolePermissions`
+ * — closing a self-lockout path analogous to `deleteUserAction`'s
+ * self-delete guard and `deleteRole`'s last-role guard.
+ */
+describe("permissionRowsGrant", () => {
+  function rowsWith(overrides: Partial<Record<Feature, boolean>>): RolePermissionsValues {
+    return ALL_FEATURES.map((feature) => ({
+      feature,
+      view: true,
+      read: true,
+      write: overrides[feature] ?? true,
+      delete: true,
+    }));
+  }
+
+  it("is true when the row for that feature grants the action", () => {
+    const rows = rowsWith({ [Feature.ROLE_MANAGEMENT]: true });
+    expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "write")).toBe(true);
+  });
+
+  it("is false when the row for that feature denies the action — the exact shape a Save that strips the caller's own Role Management access would submit", () => {
+    const rows = rowsWith({ [Feature.ROLE_MANAGEMENT]: false });
+    expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "write")).toBe(false);
+  });
+
+  it("is false (not a throw) when the feature's row is missing from the payload — shouldn't happen given rolePermissionsSchema's all-ten-features refinement, but must fail closed", () => {
+    const rows = rowsWith({}).filter((row) => row.feature !== Feature.ROLE_MANAGEMENT);
+    expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "write")).toBe(false);
+  });
+
+  it("checks the requested action independently of the others on the same row", () => {
+    const rows: RolePermissionsValues = ALL_FEATURES.map((feature) => ({
+      feature,
+      view: true,
+      read: true,
+      write: false,
+      delete: true,
+    }));
+    expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "view")).toBe(true);
+    expect(permissionRowsGrant(rows, Feature.ROLE_MANAGEMENT, "write")).toBe(false);
   });
 });

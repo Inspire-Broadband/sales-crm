@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Feature } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { ALL_FEATURES } from "../../../prisma/seed-data";
-import { createRoleWithAllOff, deleteRole, updateRolePermissions } from "./queries";
+import { createRoleWithAllOff, deleteRole, roleHasPermission, updateRolePermissions } from "./queries";
 import type { RolePermissionsValues } from "@/lib/validation/role";
 
 /** A full, valid 10-row permission payload (matches `rolePermissionsSchema`'s shape) with everything on `LEADS` flipped true. */
@@ -88,5 +88,49 @@ describe("updateRolePermissions — stale/nonexistent roleId (real Postgres)", (
       where: { roleId_feature: { roleId: created.role.id, feature: Feature.LEADS } },
     });
     expect(leadsPermission).toMatchObject({ view: true, read: true, write: true, delete: false });
+  });
+});
+
+/**
+ * Final-review Important finding 5 (first half): `updateUserAction`
+ * (`app/(protected)/admin/users/actions.ts`) uses this to check the
+ * *target* role's real, current `ADMIN_USERS.write` permission — from a
+ * live Postgres read, not the caller's own possibly-stale `UserContext`
+ * snapshot — before letting an admin reassign their own account to it.
+ */
+describe("roleHasPermission (real Postgres)", () => {
+  const createdRoleIds: string[] = [];
+
+  afterEach(async () => {
+    for (const id of createdRoleIds.splice(0)) {
+      await prisma.role.deleteMany({ where: { id } });
+    }
+  });
+
+  it("is true when the role's row for that feature grants the action", async () => {
+    const created = await createRoleWithAllOff("Finding-5 Test — Grants ADMIN_USERS write");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    await prisma.permission.update({
+      where: { roleId_feature: { roleId: created.role.id, feature: Feature.ADMIN_USERS } },
+      data: { write: true },
+    });
+
+    expect(await roleHasPermission(created.role.id, Feature.ADMIN_USERS, "write")).toBe(true);
+  });
+
+  it("is false when the role's row for that feature denies the action — a brand-new '+ নতুন Role' starts all-off, so this is the default", async () => {
+    const created = await createRoleWithAllOff("Finding-5 Test — All-off role");
+    if (!created.ok) throw new Error("setup failed: " + created.error);
+    createdRoleIds.push(created.role.id);
+
+    expect(await roleHasPermission(created.role.id, Feature.ADMIN_USERS, "write")).toBe(false);
+  });
+
+  it("is false (not a throw) for a roleId that doesn't exist — same fail-closed contract as a missing Permission row", async () => {
+    expect(await roleHasPermission("nonexistent-role-id", Feature.ADMIN_USERS, "write")).toBe(
+      false,
+    );
   });
 });

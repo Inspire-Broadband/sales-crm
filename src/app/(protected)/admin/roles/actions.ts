@@ -7,6 +7,7 @@ import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import {
   createRoleWithAllOff,
   deleteRole as deleteRoleQuery,
+  permissionRowsGrant,
   updateRolePermissions,
   type RoleDeleteResult,
   type RoleMutationResult,
@@ -18,6 +19,9 @@ const PERMISSION_ERROR: RoleMutationResult = {
   ok: false,
   error: "এই কাজটি করার permission আপনার নেই।",
 };
+
+const SELF_ROLE_MANAGEMENT_LOCKOUT_ERROR =
+  "নিজের বর্তমান Role থেকে Role Management-এর write অনুমতি বাদ দেওয়া যাবে না — এতে আপনি নিজেই আর Role পরিচালনা করতে পারবেন না।";
 
 /**
  * "+ নতুন Role": creates a role with all permissions off (Task 10's
@@ -75,6 +79,20 @@ export async function saveRolePermissions(
   const parsed = rolePermissionsSchema.safeParse(permissions);
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Permission ডেটা সঠিক নয়।" };
+  }
+
+  // Self-lockout guard: reject a Save that would strip ROLE_MANAGEMENT
+  // write access from the role the CALLING admin currently holds — mirrors
+  // deleteUserAction's self-delete guard and deleteRole's last-role guard
+  // in closing off a self-lockout path those didn't cover. Only applies
+  // when the role being saved is the caller's own current role; an admin
+  // editing a *different* role's permissions (including stripping that
+  // other role's ROLE_MANAGEMENT access entirely) is unaffected.
+  if (
+    roleId === ctx.role.id &&
+    !permissionRowsGrant(parsed.data, Feature.ROLE_MANAGEMENT, "write")
+  ) {
+    return { ok: false, error: SELF_ROLE_MANAGEMENT_LOCKOUT_ERROR };
   }
 
   const result = await updateRolePermissions(roleId, parsed.data);

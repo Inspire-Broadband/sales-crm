@@ -6,6 +6,7 @@ import { Feature } from "@/generated/prisma/enums";
 import { createUser, deleteUser, updateUser } from "@/lib/admin-users/queries";
 import { hashPassword } from "@/lib/auth/password";
 import { ForbiddenError, requirePermission } from "@/lib/permissions";
+import { roleHasPermission } from "@/lib/roles/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { createUserSchema, updateUserSchema } from "@/lib/validation/user";
 import type { UserFormState } from "./user-form-state";
@@ -13,6 +14,12 @@ import type { UserFormState } from "./user-form-state";
 const PERMISSION_ERROR_STATE: UserFormState = {
   error: "এই কাজটি করার permission আপনার নেই।",
   fieldErrors: {},
+};
+
+const SELF_ROLE_LOCKOUT_STATE: UserFormState = {
+  error:
+    "আপনি নিজের Role এমন একটি Role-এ পরিবর্তন করতে পারবেন না যেখানে Admin Users পরিচালনার অনুমতি নেই — এতে নিজেকেই Admin Users থেকে বাদ পড়তে হবে।",
+  fieldErrors: { roleId: "এই Role-এ নিজেকে পরিবর্তন করা যাবে না" },
 };
 
 function readUserFormData(formData: FormData) {
@@ -95,6 +102,20 @@ export async function updateUserAction(
     return { error: "ফর্মটি সঠিকভাবে পূরণ করুন।", fieldErrors: fieldErrorsOf(parsed.error) };
   }
   const data = parsed.data;
+
+  // Self-lockout guard: mirrors deleteUserAction's self-delete guard and
+  // deleteRole's last-role guard — closes the path those didn't cover, an
+  // admin reassigning their OWN account to a role that can't manage Admin
+  // Users, with no recovery path once seeding no longer resets Permission
+  // rows on restart (see prisma/seed.ts). Checks the *target* role's actual
+  // ADMIN_USERS.write permission, not "is this the same role" — switching
+  // to a different role that still carries ADMIN_USERS.write is fine.
+  if (
+    id === ctx.userId &&
+    !(await roleHasPermission(data.roleId, Feature.ADMIN_USERS, "write"))
+  ) {
+    return SELF_ROLE_LOCKOUT_STATE;
+  }
 
   const passwordHash = data.password ? await hashPassword(data.password) : undefined;
   const result = await updateUser(id, {
