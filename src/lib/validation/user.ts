@@ -18,8 +18,21 @@ function optionalTrimmedString() {
   return z.preprocess(emptyToUndefined, z.string().trim().optional());
 }
 
-const MIN_PASSWORD_LENGTH = 6;
+export const MIN_PASSWORD_LENGTH = 6;
 export const PASSWORD_MIN_LENGTH_MESSAGE = `Password অন্তত ${MIN_PASSWORD_LENGTH} ক্যারেক্টার হতে হবে`;
+
+/**
+ * The one password-strength rule this app enforces, shared by every path
+ * that ever sets a `User.passwordHash` — the Admin Users form
+ * (`createUserSchema`/`updateUserSchema` below) and the forced
+ * change-password screen (`src/app/change-password/actions.ts`). Before
+ * this was extracted, `change-password/actions.ts` enforced only
+ * "non-empty" via its own hand-rolled check, so the very first thing a
+ * freshly seeded admin could do post-login was set a one-character
+ * password. Exported so both call sites validate against the exact same
+ * rule instead of two copies that can silently drift apart.
+ */
+export const passwordSchema = z.string().min(MIN_PASSWORD_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE);
 
 /**
  * Zod schema for creating a `User` through the Admin Users form
@@ -32,7 +45,7 @@ export const PASSWORD_MIN_LENGTH_MESSAGE = `Password অন্তত ${MIN_PASSW
 export const createUserSchema = z.object({
   name: z.string().trim().min(1, "Name দিন"),
   username: z.string().trim().min(1, "Username দিন"),
-  password: z.string().min(MIN_PASSWORD_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE),
+  password: passwordSchema,
   roleId: z.string().trim().min(1, "Role বাছাই করুন"),
   linkedSalesPersonId: optionalTrimmedString(),
 });
@@ -46,10 +59,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z.object({
   name: z.string().trim().min(1, "Name দিন"),
   username: z.string().trim().min(1, "Username দিন"),
-  password: z.preprocess(
-    emptyToUndefined,
-    z.string().min(MIN_PASSWORD_LENGTH, PASSWORD_MIN_LENGTH_MESSAGE).optional(),
-  ),
+  password: z.preprocess(emptyToUndefined, passwordSchema.optional()),
   roleId: z.string().trim().min(1, "Role বাছাই করুন"),
   linkedSalesPersonId: optionalTrimmedString(),
 });

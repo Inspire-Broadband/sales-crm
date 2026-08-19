@@ -3,14 +3,13 @@
 import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { auth, signOut } from "@/auth";
+import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
+import { passwordSchema } from "@/lib/validation/user";
 
 export interface ChangePasswordFormState {
   error: string | null;
 }
-
-/** Matches prisma/seed.ts's BCRYPT_SALT_ROUNDS. */
-const BCRYPT_SALT_ROUNDS = 10;
 
 export async function changePasswordAction(
   _prevState: ChangePasswordFormState,
@@ -40,6 +39,15 @@ export async function changePasswordAction(
     return { error: "নতুন Password দুটি মিলছে না।" };
   }
 
+  // Same length rule the Admin Users form enforces (`@/lib/validation/user.ts`'s
+  // `passwordSchema`) — before this fix, this was the one path that only
+  // checked "non-empty", so a freshly seeded admin's very first post-login
+  // action could set their password to a single character.
+  const passwordCheck = passwordSchema.safeParse(newPassword);
+  if (!passwordCheck.success) {
+    return { error: passwordCheck.error.issues[0]?.message ?? "Password সঠিক নয়।" };
+  }
+
   const user = await prisma.user.findUnique({
     where: { id: session.user.userId },
   });
@@ -59,7 +67,7 @@ export async function changePasswordAction(
     };
   }
 
-  const newPasswordHash = await bcrypt.hash(newPassword, BCRYPT_SALT_ROUNDS);
+  const newPasswordHash = await hashPassword(newPassword);
   await prisma.user.update({
     where: { id: user.id },
     data: { passwordHash: newPasswordHash, mustChangePassword: false },
