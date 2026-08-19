@@ -30,14 +30,7 @@ import { cn } from "./cn";
  * label, 7.48:1) — used for Negotiation so the hottest live pipeline stage
  * is distinguishable from Interested without introducing a sixth hue.
  */
-export type BadgeTone =
-  | "neutral"
-  | "signal"
-  | "amber"
-  | "amber-strong"
-  | "green"
-  | "coral"
-  | "ink";
+export type BadgeTone = "neutral" | "signal" | "amber" | "amber-strong" | "green" | "coral" | "ink";
 
 const TONE_CLASSES: Record<BadgeTone, string> = {
   neutral: "border-line bg-paper text-ink",

@@ -51,7 +51,11 @@ export interface ButtonProps extends ComponentProps<"button"> {
 
 export function Button({ variant, size, className, type, ...props }: ButtonProps) {
   return (
-    <button type={type ?? "button"} className={buttonClasses(variant, size, className)} {...props} />
+    <button
+      type={type ?? "button"}
+      className={buttonClasses(variant, size, className)}
+      {...props}
+    />
   );
 }
 

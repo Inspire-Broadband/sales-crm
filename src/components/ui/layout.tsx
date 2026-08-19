@@ -15,9 +15,7 @@ import { cn } from "./cn";
  */
 
 export function PageShell({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn("flex flex-col gap-5 px-7 py-6 pb-14", className)}>{children}</div>
-  );
+  return <div className={cn("flex flex-col gap-5 px-7 py-6 pb-14", className)}>{children}</div>;
 }
 
 export function PageHeader({
@@ -71,9 +69,7 @@ export function Panel({
 }
 
 export function EmptyState({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <p className={cn("px-5 py-12 text-center text-sm text-muted", className)}>{children}</p>
-  );
+  return <p className={cn("px-5 py-12 text-center text-sm text-muted", className)}>{children}</p>;
 }
 
 /**

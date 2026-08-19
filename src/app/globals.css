@@ -69,8 +69,7 @@
    * Latin face so Bengali codepoints fall through to it (the prototype's
    * `'Inter','Noto Sans Bengali',sans-serif` behaviour).
    */
-  --font-sans:
-    var(--font-inter), var(--font-noto-bengali), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), var(--font-noto-bengali), ui-sans-serif, system-ui, sans-serif;
   --font-display:
     var(--font-space-grotesk), var(--font-noto-bengali), ui-sans-serif, system-ui, sans-serif;
 
