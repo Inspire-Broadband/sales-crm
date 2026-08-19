@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-
-const inputClass =
-  "flex-1 rounded border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-signal";
+import { Button } from "@/components/ui/button";
+import { PlusIcon } from "@/components/ui/icons";
+import { inputClass } from "@/components/ui/field";
 
 /**
  * "Add" half of the Area/Booth Location admin lists
@@ -46,15 +46,13 @@ export function AddReferenceItemForm({
         value={value}
         onChange={(event) => setValue(event.target.value)}
         placeholder={placeholder}
+        aria-label={placeholder}
         className={inputClass}
       />
-      <button
-        type="submit"
-        disabled={isPending}
-        className="rounded bg-signal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        + যোগ করুন
-      </button>
+      <Button type="submit" variant="primary" disabled={isPending} className="shrink-0">
+        <PlusIcon />
+        যোগ করুন
+      </Button>
     </form>
   );
 }

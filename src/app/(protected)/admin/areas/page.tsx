@@ -1,14 +1,15 @@
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { EmptyState, PageHeader, PageShell, Panel } from "@/components/ui/layout";
 import { listAreas, listBoothLocations } from "@/lib/admin/areas/queries";
-import { requirePermissionOrRedirect } from "@/lib/permissions";
+import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { addArea, addBoothLocation, deleteArea, deleteBoothLocation } from "./actions";
 import { AddReferenceItemForm } from "./add-reference-item-form";
 import { DeleteReferenceItemButton } from "./delete-reference-item-button";
 
 const chipClass =
-  "inline-flex items-center rounded-full border border-line bg-paper px-3 py-1.5 text-sm text-ink";
+  "inline-flex items-center rounded-full border border-line bg-paper px-3 py-1 text-sm text-ink";
 
 /**
  * Administration → Areas: add/remove-only CRUD for the `Area`/
@@ -26,59 +27,78 @@ export default async function AreasAdminPage() {
   if (!ctx) redirect("/login");
   requirePermissionOrRedirect(ctx, Feature.ADMIN_USERS, "view");
 
+  const canWrite = hasPermission(ctx, Feature.ADMIN_USERS, "write");
+  const canDelete = hasPermission(ctx, Feature.ADMIN_USERS, "delete");
+
   const [areas, boothLocations] = await Promise.all([listAreas(), listBoothLocations()]);
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div>
-        <h1 className="text-xl font-semibold text-ink">Areas</h1>
-        <p className="text-sm text-muted">
-          Lead ফর্মের Area ও Sales Booth Location suggestion-এ যা যা দেখাবে তা এখান থেকে ঠিক করুন
-        </p>
+    <PageShell>
+      <PageHeader
+        title="Areas"
+        description="Lead ফর্মের Area ও Sales Booth Location suggestion-এ যা যা দেখাবে তা এখান থেকে ঠিক করুন"
+      />
+
+      <div className="grid gap-5 md:grid-cols-2">
+        <Panel title="এলাকা (Area) তালিকা">
+          <div className="flex flex-col gap-4">
+            {canWrite ? <AddReferenceItemForm action={addArea} placeholder="যেমন: Uttara" /> : null}
+            <div className="flex flex-wrap gap-2">
+              {areas.length === 0 ? (
+                <p className="text-sm text-muted">এখনও কোনো এলাকা যোগ করা হয়নি</p>
+              ) : (
+                areas.map((area) => (
+                  <span key={area.id} className={chipClass}>
+                    {area.name}
+                    {canDelete ? (
+                      <DeleteReferenceItemButton
+                        id={area.id}
+                        name={area.name}
+                        action={deleteArea}
+                        kind="এলাকা"
+                      />
+                    ) : null}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Sales Booth লোকেশন তালিকা"
+          description='Lead source-এ "Sales Booth" বাছাই করলে এখান থেকে বুথ suggest করা হবে'
+        >
+          <div className="flex flex-col gap-4">
+            {canWrite ? (
+              <AddReferenceItemForm action={addBoothLocation} placeholder="যেমন: Mirpur 10 Booth" />
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {boothLocations.length === 0 ? (
+                <p className="text-sm text-muted">এখনও কোনো Booth location যোগ করা হয়নি</p>
+              ) : (
+                boothLocations.map((booth) => (
+                  <span key={booth.id} className={chipClass}>
+                    {booth.name}
+                    {canDelete ? (
+                      <DeleteReferenceItemButton
+                        id={booth.id}
+                        name={booth.name}
+                        action={deleteBoothLocation}
+                        kind="Booth location"
+                      />
+                    ) : null}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </Panel>
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="flex flex-col gap-4 rounded border border-line bg-card p-5">
-          <h2 className="text-sm font-semibold text-ink">এলাকা (Area) তালিকা</h2>
-          <AddReferenceItemForm action={addArea} placeholder="যেমন: Uttara" />
-          <div className="flex flex-wrap gap-2">
-            {areas.length === 0 ? (
-              <p className="text-sm text-muted">এখনও কোনো এলাকা যোগ করা হয়নি</p>
-            ) : (
-              areas.map((area) => (
-                <span key={area.id} className={chipClass}>
-                  {area.name}
-                  <DeleteReferenceItemButton id={area.id} name={area.name} action={deleteArea} />
-                </span>
-              ))
-            )}
-          </div>
-        </section>
-
-        <section className="flex flex-col gap-4 rounded border border-line bg-card p-5">
-          <h2 className="text-sm font-semibold text-ink">Sales Booth লোকেশন তালিকা</h2>
-          <p className="-mt-2 text-xs text-muted">
-            Lead source-এ &quot;Sales Booth&quot; বাছাই করলে এখান থেকে বুথ suggest করা হবে
-          </p>
-          <AddReferenceItemForm action={addBoothLocation} placeholder="যেমন: Mirpur 10 Booth" />
-          <div className="flex flex-wrap gap-2">
-            {boothLocations.length === 0 ? (
-              <p className="text-sm text-muted">এখনও কোনো Booth location যোগ করা হয়নি</p>
-            ) : (
-              boothLocations.map((booth) => (
-                <span key={booth.id} className={chipClass}>
-                  {booth.name}
-                  <DeleteReferenceItemButton
-                    id={booth.id}
-                    name={booth.name}
-                    action={deleteBoothLocation}
-                  />
-                </span>
-              ))
-            )}
-          </div>
-        </section>
-      </div>
-    </div>
+      {!canWrite && !canDelete ? (
+        <EmptyState>এই তালিকা পরিবর্তনের permission আপনার নেই — শুধু দেখতে পারবেন।</EmptyState>
+      ) : null}
+    </PageShell>
   );
 }

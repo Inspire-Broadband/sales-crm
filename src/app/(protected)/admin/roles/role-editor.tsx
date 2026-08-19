@@ -3,6 +3,12 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Feature } from "@/generated/prisma/enums";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/components/ui/cn";
+import { CheckIcon, PlusIcon } from "@/components/ui/icons";
+import { Callout } from "@/components/ui/layout";
+import { Modal, ModalCancelButton } from "@/components/ui/modal";
+import { inputClass } from "@/components/ui/field";
 import {
   FEATURE_LABELS,
   PERMISSION_ACTIONS,
@@ -35,7 +41,15 @@ function roleIdsKey(roles: RoleWithPermissions[]): string {
  * (`reference/inspire-broadband-crm.html`, ~line 964) which is deep-cloned
  * from `state.roles` on first touch and only committed back on Save.
  */
-export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions[] }) {
+export function RoleEditor({
+  initialRoles,
+  canWrite,
+  canDelete,
+}: {
+  initialRoles: RoleWithPermissions[];
+  canWrite: boolean;
+  canDelete: boolean;
+}) {
   const router = useRouter();
   const [baseline, setBaseline] = useState<RoleWithPermissions[]>(initialRoles);
   const [draft, setDraft] = useState<Draft>(() => cloneRoles(initialRoles));
@@ -44,6 +58,7 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
   const [isPending, startTransition] = useTransition();
   const [isAddingRole, setIsAddingRole] = useState(false);
   const [newRoleName, setNewRoleName] = useState("");
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
   const lastRoleIdsRef = useRef(roleIdsKey(initialRoles));
 
   /**
@@ -90,7 +105,7 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
   }, [roleList, baseline]);
 
   function togglePermission(feature: Feature, action: keyof PermissionFlags) {
-    if (!selectedRole) return;
+    if (!selectedRole || !canWrite) return;
     setError(null);
     setDraft((prev) => {
       const current = prev[selectedRole.id] ?? selectedRole;
@@ -161,8 +176,8 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
     });
   }
 
-  function handleDeleteRole(roleId: string, name: string) {
-    if (!window.confirm(`"${name}" Role-টি মুছে ফেলতে চান?`)) return;
+  function handleDeleteRole(roleId: string) {
+    setPendingDelete(null);
     setError(null);
     startTransition(async () => {
       const result = await deleteRole(roleId);
@@ -183,120 +198,146 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {/* Role selector strip — the prototype's `.role-tab` pills. */}
         <div className="flex flex-wrap items-center gap-2">
-          {roleList.map((role) => (
-            <button
-              key={role.id}
-              type="button"
-              onClick={() => setSelectedRoleId(role.id)}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
-                role.id === selectedRole.id
-                  ? "border-ink bg-ink text-white"
-                  : "border-line bg-paper text-ink hover:bg-paper/70"
-              }`}
-            >
-              {role.name}
-              {roleList.length > 1 ? (
-                <span
-                  role="button"
-                  aria-label={`"${role.name}" মুছুন`}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleDeleteRole(role.id, role.name);
-                  }}
-                  className="font-bold opacity-70 hover:opacity-100"
+          {roleList.map((role) => {
+            const selected = role.id === selectedRole.id;
+            return (
+              <span
+                key={role.id}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-full border text-sm font-semibold transition-colors",
+                  selected
+                    ? "border-ink bg-ink text-white"
+                    : "border-line bg-card text-ink-soft hover:bg-paper",
+                )}
+              >
+                <button
+                  type="button"
+                  onClick={() => setSelectedRoleId(role.id)}
+                  aria-pressed={selected}
+                  className="cursor-pointer rounded-full px-4 py-1.5"
                 >
-                  ×
-                </span>
-              ) : null}
-            </button>
-          ))}
-          {isAddingRole ? (
-            <div className="flex items-center gap-1.5">
-              <input
-                autoFocus
-                type="text"
-                value={newRoleName}
-                onChange={(event) => setNewRoleName(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    submitNewRole();
-                  } else if (event.key === "Escape") {
+                  {role.name}
+                </button>
+                {canDelete && roleList.length > 1 ? (
+                  <button
+                    type="button"
+                    aria-label={`"${role.name}" Role মুছুন`}
+                    onClick={() => setPendingDelete({ id: role.id, name: role.name })}
+                    className="cursor-pointer pr-3 font-bold opacity-70 transition-opacity hover:opacity-100"
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </span>
+            );
+          })}
+
+          {canWrite ? (
+            isAddingRole ? (
+              <span className="flex items-center gap-1.5">
+                <input
+                  autoFocus
+                  type="text"
+                  value={newRoleName}
+                  onChange={(event) => setNewRoleName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") {
+                      event.preventDefault();
+                      submitNewRole();
+                    } else if (event.key === "Escape") {
+                      setIsAddingRole(false);
+                      setNewRoleName("");
+                    }
+                  }}
+                  placeholder="Role-এর নাম"
+                  aria-label="নতুন Role-এর নাম"
+                  className={cn(inputClass, "w-40 rounded-full")}
+                />
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={submitNewRole}
+                  disabled={!newRoleName.trim() || isPending}
+                >
+                  যোগ করুন
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
                     setIsAddingRole(false);
                     setNewRoleName("");
-                  }
-                }}
-                placeholder="Role-এর নাম"
-                className="rounded-full border border-line bg-paper px-3 py-1.5 text-sm text-ink outline-none focus:border-signal"
-              />
-              <button
-                type="button"
-                onClick={submitNewRole}
-                disabled={!newRoleName.trim() || isPending}
-                className="rounded-full bg-signal px-3 py-1.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                  }}
+                >
+                  বাতিল
+                </Button>
+              </span>
+            ) : (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setIsAddingRole(true)}
+                className="rounded-full border-dashed"
               >
-                যোগ করুন
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsAddingRole(false);
-                  setNewRoleName("");
-                }}
-                className="rounded-full border border-line px-3 py-1.5 text-sm text-ink"
-              >
-                বাতিল
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setIsAddingRole(true)}
-              className="rounded-full border border-dashed border-line px-3 py-1.5 text-sm font-medium text-ink hover:bg-paper/70"
-            >
-              + নতুন Role
-            </button>
-          )}
+                <PlusIcon />
+                নতুন Role
+              </Button>
+            )
+          ) : null}
         </div>
 
-        <div className="flex items-center gap-3">
-          {dirty ? (
-            <span className="text-xs font-semibold text-amber">Unsaved পরিবর্তন আছে</span>
-          ) : null}
-          <button
-            type="button"
-            onClick={discardChanges}
-            disabled={!dirty || isPending}
-            className="rounded border border-line px-4 py-2 text-sm font-medium text-ink disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            বাতিল
-          </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            disabled={!dirty || isPending}
-            className="rounded bg-signal px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isPending ? "..." : "Save"}
-          </button>
-        </div>
+        {canWrite ? (
+          <div className="flex items-center gap-2">
+            {dirty ? (
+              <span className="text-xs font-semibold text-ink-soft">Unsaved পরিবর্তন আছে</span>
+            ) : null}
+            <Button variant="secondary" onClick={discardChanges} disabled={!dirty || isPending}>
+              বাতিল
+            </Button>
+            <Button variant="primary" onClick={handleSave} disabled={!dirty || isPending}>
+              {isPending ? "..." : "Save"}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {error ? (
-        <div role="alert" className="rounded bg-coral-tint px-3 py-2 text-sm text-coral">
+        <Callout tone="error" role="alert">
           {error}
-        </div>
+        </Callout>
       ) : null}
+
+      {/* Legend — the prototype's `.perm-legend`. */}
+      <div className="flex flex-wrap gap-4 text-xs text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <i className="inline-block size-2.5 rounded-[3px] border border-signal bg-signal-tint" />
+          অনুমতি আছে
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <i className="inline-block size-2.5 rounded-[3px] border border-coral bg-coral-tint" />
+          Delete অনুমতি
+        </span>
+      </div>
 
       <div className="overflow-x-auto rounded border border-line bg-card">
         <table className="w-full min-w-[600px] text-left text-sm">
           <thead>
-            <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-              <th className="px-4 py-3 font-medium">Feature</th>
+            <tr className="border-b border-line bg-[#F7F5EE]">
+              <th
+                scope="col"
+                className="w-[38%] px-4 py-3 text-xs font-semibold uppercase tracking-[0.03em] text-muted"
+              >
+                Feature
+              </th>
               {PERMISSION_ACTIONS.map((action) => (
-                <th key={action} className="px-4 py-3 text-center font-medium">
+                <th
+                  key={action}
+                  scope="col"
+                  className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-[0.03em] text-muted"
+                >
                   {PERMISSION_ACTION_LABELS[action]}
                 </th>
               ))}
@@ -305,23 +346,75 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
           <tbody>
             {selectedRole.permissions.map((row) => (
               <tr key={row.feature} className="border-b border-line last:border-0">
-                <td className="px-4 py-3 font-medium text-ink">{FEATURE_LABELS[row.feature]}</td>
-                {PERMISSION_ACTIONS.map((action) => (
-                  <td key={action} className="px-4 py-3 text-center">
-                    <input
-                      type="checkbox"
-                      checked={row[action]}
-                      onChange={() => togglePermission(row.feature, action)}
-                      aria-label={`${FEATURE_LABELS[row.feature]} — ${PERMISSION_ACTION_LABELS[action]}`}
-                      className="h-4 w-4"
-                    />
-                  </td>
-                ))}
+                <td className="px-4 py-2.5 font-semibold text-ink">
+                  {FEATURE_LABELS[row.feature]}
+                </td>
+                {PERMISSION_ACTIONS.map((action) => {
+                  const on = row[action];
+                  return (
+                    <td key={action} className="px-4 py-2.5 text-center">
+                      {/*
+                        The prototype's `.perm-pill` toggle. A real
+                        `<button role="switch">` rather than a checkbox so
+                        the on/off state, the tone (Delete gets coral) and
+                        the disabled read-only mode are all expressible;
+                        `aria-checked` keeps it announced correctly.
+                      */}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        disabled={!canWrite}
+                        onClick={() => togglePermission(row.feature, action)}
+                        aria-label={`${FEATURE_LABELS[row.feature]} — ${PERMISSION_ACTION_LABELS[action]}`}
+                        className={cn(
+                          "inline-flex size-7 items-center justify-center rounded-lg border transition-colors [&_svg]:size-3.5",
+                          canWrite ? "cursor-pointer" : "cursor-default",
+                          on
+                            ? action === "delete"
+                              ? "border-coral bg-coral-tint text-coral"
+                              : "border-signal bg-signal-tint text-signal-dark"
+                            : "border-line bg-card text-transparent",
+                          canWrite && !on && "hover:border-signal",
+                        )}
+                      >
+                        <CheckIcon />
+                      </button>
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+
+      <Modal
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="Role মুছে ফেলবেন?"
+        description={
+          pendingDelete
+            ? `"${pendingDelete.name}" Role-টি মুছে গেলে এই Role-এর User-রা আর লগইন করতে পারবেন না।`
+            : undefined
+        }
+        footer={
+          <>
+            <ModalCancelButton />
+            <Button
+              variant="danger"
+              disabled={isPending}
+              onClick={() => pendingDelete && handleDeleteRole(pendingDelete.id)}
+            >
+              মুছে ফেলুন
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-ink-soft">এই কাজটি আর ফেরানো যাবে না।</p>
+      </Modal>
     </div>
   );
 }

@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { Badge } from "@/components/ui/badge";
+import { ButtonLink } from "@/components/ui/button";
+import { DataTable, type DataTableRow } from "@/components/ui/data-table";
+import { PlusIcon } from "@/components/ui/icons";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 import { listUsers } from "@/lib/admin-users/queries";
-import { requirePermissionOrRedirect } from "@/lib/permissions";
+import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { DeleteUserButton } from "./delete-user-button";
 
@@ -17,69 +22,99 @@ export default async function AdminUsersPage() {
   if (!ctx) redirect("/login");
   requirePermissionOrRedirect(ctx, Feature.ADMIN_USERS, "view");
 
+  const canWrite = hasPermission(ctx, Feature.ADMIN_USERS, "write");
+  const canDelete = hasPermission(ctx, Feature.ADMIN_USERS, "delete");
+
   const users = await listUsers();
 
-  return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Admin Users</h1>
-          <p className="text-sm text-muted">CRM-এ লগইন করতে পারবে এমন সব User এখানে ম্যানেজ করুন</p>
-        </div>
-        <Link
-          href="/admin/users/new"
-          className="rounded bg-signal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark"
-        >
-          + নতুন User
-        </Link>
-      </div>
+  const columns = [
+    { id: "name", header: "Name" },
+    { id: "username", header: "Username" },
+    { id: "role", header: "Role" },
+    { id: "linked", header: "Linked Sales person" },
+    { id: "password", header: "Password status" },
+    ...(canWrite || canDelete
+      ? [{ id: "actions", header: "", sortable: false, align: "right" as const }]
+      : []),
+  ];
 
-      <div className="overflow-x-auto rounded border border-line bg-card">
-        {users.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted">এখনও কোনো User নেই</p>
-        ) : (
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Username</th>
-                <th className="px-4 py-3 font-medium">Role</th>
-                <th className="px-4 py-3 font-medium">Linked Sales person</th>
-                <th className="px-4 py-3 font-medium">Password status</th>
-                <th className="px-4 py-3 font-medium" />
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((user) => (
-                <tr key={user.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3 font-medium text-ink">{user.name}</td>
-                  <td className="px-4 py-3 text-ink">{user.username}</td>
-                  <td className="px-4 py-3 text-ink">{user.role.name}</td>
-                  <td className="px-4 py-3 text-ink">{user.linkedSalesPerson?.name ?? "—"}</td>
-                  <td className="px-4 py-3 text-xs text-muted">
-                    {user.mustChangePassword ? "Change required" : "OK"}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-2">
-                      <Link
-                        href={`/admin/users/${user.id}/edit`}
-                        className="text-xs font-semibold text-signal hover:underline"
-                      >
-                        Edit
-                      </Link>
-                      <DeleteUserButton
-                        id={user.id}
-                        name={user.name}
-                        isSelf={user.id === ctx.userId}
-                      />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+  const rows: DataTableRow[] = users.map((user) => ({
+    id: user.id,
+    searchText: [user.name, user.username, user.role.name, user.linkedSalesPerson?.name]
+      .filter(Boolean)
+      .join(" "),
+    sortValues: [
+      user.name,
+      user.username,
+      user.role.name,
+      user.linkedSalesPerson?.name ?? "",
+      user.mustChangePassword ? 0 : 1,
+      "",
+    ],
+    cells: [
+      <span key="n" className="font-semibold text-ink">
+        {user.name}
+      </span>,
+      <span key="u" className="text-ink">
+        {user.username}
+      </span>,
+      <Badge key="r" tone="neutral">
+        {user.role.name}
+      </Badge>,
+      <span key="l" className="text-ink">
+        {user.linkedSalesPerson?.name ?? "—"}
+      </span>,
+      user.mustChangePassword ? (
+        <Badge key="p" tone="amber" dot>
+          Change required
+        </Badge>
+      ) : (
+        <Badge key="p" tone="green" dot>
+          OK
+        </Badge>
+      ),
+      ...(canWrite || canDelete
+        ? [
+            <div key="act" className="flex items-center justify-end gap-1">
+              {canWrite ? (
+                <Link
+                  href={`/admin/users/${user.id}/edit`}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-signal-dark transition-colors hover:bg-signal-tint"
+                >
+                  Edit
+                </Link>
+              ) : null}
+              {canDelete ? (
+                <DeleteUserButton id={user.id} name={user.name} isSelf={user.id === ctx.userId} />
+              ) : null}
+            </div>,
+          ]
+        : []),
+    ],
+  }));
+
+  return (
+    <PageShell>
+      <PageHeader
+        title="Admin Users"
+        description="CRM-এ লগইন করতে পারবে এমন সব User এখানে ম্যানেজ করুন"
+        actions={
+          canWrite ? (
+            <ButtonLink href="/admin/users/new" variant="primary">
+              <PlusIcon />
+              নতুন User
+            </ButtonLink>
+          ) : null
+        }
+      />
+
+      <DataTable
+        columns={columns}
+        rows={rows}
+        minWidth="760px"
+        filterPlaceholder="নাম বা username দিয়ে ফিল্টার"
+        emptyMessage="এখনও কোনো User নেই"
+      />
+    </PageShell>
   );
 }
