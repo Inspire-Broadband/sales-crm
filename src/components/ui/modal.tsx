@@ -79,6 +79,15 @@ export function Modal({
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-ink/45 p-5" />
         <Dialog.Content
+          /*
+           * Radix conveys modality by marking every sibling of the portal
+           * `aria-hidden` (verified in the browser: all six body-level
+           * siblings pick it up while a dialog is open), which is the more
+           * robust of the two mechanisms. `aria-modal` is added on top
+           * because the ARIA APG prescribes it for `role="dialog"` and some
+           * assistive tech keys off it specifically.
+           */
+          aria-modal="true"
           className={cn(
             "fixed left-1/2 top-1/2 z-50 max-h-[88vh] w-[min(30rem,calc(100vw-2.5rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-line bg-card px-6 py-5 shadow-[0_24px_60px_rgba(18,33,59,0.22)]",
             className,

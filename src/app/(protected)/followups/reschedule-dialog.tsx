@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { RescheduleIcon } from "@/components/ui/icons";
@@ -48,10 +48,19 @@ export function RescheduleButton({
   history,
 }: RescheduleButtonProps) {
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
+  /**
+   * Radix restores focus to the trigger when its `Dialog.Root` closes — but
+   * here the whole `RescheduleDialog` (Root included) unmounts in the same
+   * commit, so that restore never runs and focus falls back to `<body>`.
+   * Verified in the browser before this was added: pressing Escape left
+   * `document.activeElement === document.body`, which drops a keyboard user
+   * back to the top of the page instead of the row they were working on.
+   */
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)}>
+      <Button ref={triggerRef} variant="secondary" size="sm" onClick={() => setOpen(true)}>
         <RescheduleIcon />
         রিশিডিউল
       </Button>
@@ -61,7 +70,10 @@ export function RescheduleButton({
           leadName={leadName}
           currentFollowUpDate={currentFollowUpDate}
           history={history}
-          onClose={() => setOpen(false)}
+          onClose={() => {
+            setOpen(false);
+            triggerRef.current?.focus();
+          }}
         />
       ) : null}
     </>

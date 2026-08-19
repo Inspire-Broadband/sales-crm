@@ -158,7 +158,14 @@ export function DataTools({ tools }: { tools: DataToolsAccess }) {
                 ) : (
                   <p className="font-semibold">Restore সম্পন্ন হয়েছে</p>
                 )}
-                <p className="mt-1 text-xs">
+                {/*
+                  A rejected restore returns the raw Zod issue list, which
+                  can run to a dozen lines — capped and scrollable so it
+                  stays a toast rather than covering the page, and
+                  `break-words` so a long unbroken path can't force the
+                  card wider than the viewport.
+                */}
+                <p className="mt-1 max-h-48 overflow-y-auto break-words text-xs">
                   {result.kind === "error"
                     ? result.message
                     : (result.warning ?? "সব টেবিল ব্যাকআপ ফাইল থেকে পুনরুদ্ধার করা হয়েছে।")}

@@ -75,5 +75,20 @@ export function Badge({ tone = "neutral", dot = false, className, children }: Ba
   );
 }
 
-/** Solid tone swatch, for legends and bar-chart fills that sit outside a badge. */
-export const TONE_FILL_CLASSES: Record<BadgeTone, string> = DOT_CLASSES;
+/**
+ * Solid tone swatch for legends and bar-chart fills — i.e. tone used
+ * *without* a badge around it.
+ *
+ * Not simply `DOT_CLASSES`: inside a solid `amber-strong` badge the dot has
+ * to be `--ink` to be visible against the amber fill, but a standalone bar
+ * painted `--ink` reads as "black", not "the hotter amber". So the two
+ * amber tones separate here by weight instead — `amber-strong` gets the
+ * full `--amber`, `amber` a lightened one — which is what the Dashboard's
+ * status-breakdown bars need to tell Interested from Negotiation.
+ */
+export const TONE_FILL_CLASSES: Record<BadgeTone, string> = {
+  ...DOT_CLASSES,
+  amber: "bg-amber/55",
+  "amber-strong": "bg-amber",
+  ink: "bg-ink",
+};
