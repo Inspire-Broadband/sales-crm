@@ -1,12 +1,15 @@
-"use client";
-
+import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
 import { deleteUserAction } from "./actions";
 
 /**
- * Small confirm-then-delete form, bound to a single user's id — mirrors
- * `DeleteLeadButton`/`DeleteSalesPersonButton`. Disabled (not merely
- * hidden) for the currently signed-in user's own row — `deleteUserAction`
- * already refuses server-side, this just avoids a pointless round trip.
+ * Delete control for an Admin Users row.
+ *
+ * The signed-in user's own row keeps an inert placeholder rather than
+ * disappearing: `deleteUserAction` already refuses server-side, and showing
+ * *why* ("নিজের account নিজে মুছে ফেলা যাবে না") is more useful than a
+ * silently missing button in a column where every other row has one. That
+ * is different from a missing `delete` permission, where the affordance is
+ * hidden outright by the page.
  */
 export function DeleteUserButton({
   id,
@@ -17,30 +20,14 @@ export function DeleteUserButton({
   name: string;
   isSelf: boolean;
 }) {
-  if (isSelf) {
-    return (
-      <span className="rounded p-1.5 text-xs text-muted" title="নিজের account নিজে মুছে ফেলা যাবে না">
-        মুছুন
-      </span>
-    );
-  }
-
   return (
-    <form
+    <ConfirmActionButton
       action={deleteUserAction.bind(null, id)}
-      onSubmit={(event) => {
-        if (!window.confirm(`"${name}" — এই User টি মুছে ফেলতে চান?`)) {
-          event.preventDefault();
-        }
-      }}
-    >
-      <button
-        type="submit"
-        aria-label="Delete"
-        className="rounded p-1.5 text-muted transition-colors hover:bg-coral-tint hover:text-coral"
-      >
-        মুছুন
-      </button>
-    </form>
+      trigger="icon"
+      triggerLabel={`${name} — User মুছুন`}
+      title="User মুছে ফেলবেন?"
+      description={`"${name}" — এই User আর CRM-এ লগইন করতে পারবেন না।`}
+      disabledReason={isSelf ? "নিজের account নিজে মুছে ফেলা যাবে না" : undefined}
+    />
   );
 }

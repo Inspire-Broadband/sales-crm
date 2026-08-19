@@ -1,14 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Feature, type LeadStatus } from "@/generated/prisma/enums";
-import {
-  LEAD_STATUS_BADGE_CLASSES,
-  LEAD_STATUS_LABELS,
-  LEAD_STATUS_ORDER,
-} from "@/lib/leads/constants";
+import { ButtonLink } from "@/components/ui/button";
+import { DataTable, type DataTableRow } from "@/components/ui/data-table";
+import { PageHeader, PageShell } from "@/components/ui/layout";
+import { PlusIcon } from "@/components/ui/icons";
+import { LeadStatusBadge } from "@/components/ui/status-badge";
+import { LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/leads/constants";
 import { countScopedLeadsByStatus, listScopedLeads } from "@/lib/leads/queries";
-import { formatDate, formatMoney } from "@/lib/format";
-import { requirePermissionOrRedirect } from "@/lib/permissions";
+import { formatDate, formatMoney, toDateInputValue } from "@/lib/format";
+import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
 import { DeleteLeadButton } from "./delete-lead-button";
 import { StatusFilter } from "./status-filter";
@@ -26,6 +27,12 @@ export default async function LeadsPage({
   if (!ctx) redirect("/login");
   requirePermissionOrRedirect(ctx, Feature.LEADS, "view");
 
+  // Task 10's review flagged that write/delete affordances rendered
+  // regardless of permission and only failed once submitted. The page owns
+  // that decision because only it has the UserContext.
+  const canWrite = hasPermission(ctx, Feature.LEADS, "write");
+  const canDelete = hasPermission(ctx, Feature.LEADS, "delete");
+
   const { status: statusParam } = await searchParams;
   const status: LeadStatus | "all" = statusParam && isLeadStatus(statusParam) ? statusParam : "all";
 
@@ -36,20 +43,95 @@ export default async function LeadsPage({
 
   const totalCount = LEAD_STATUS_ORDER.reduce((sum, s) => sum + counts[s], 0);
 
+  const columns = [
+    { id: "customer", header: "Customer" },
+    { id: "area", header: "Area / Package" },
+    { id: "source", header: "Source" },
+    { id: "salesPerson", header: "Sales person" },
+    { id: "status", header: "Status" },
+    { id: "followUp", header: "Follow-up" },
+    { id: "entryDate", header: "Added date" },
+    { id: "value", header: "Value", align: "right" as const },
+    ...(canWrite || canDelete
+      ? [{ id: "actions", header: "", sortable: false, align: "right" as const }]
+      : []),
+  ];
+
+  const rows: DataTableRow[] = leads.map((lead) => ({
+    id: lead.id,
+    searchText: [lead.name, lead.phone, lead.area, lead.package, lead.salesPerson?.name]
+      .filter(Boolean)
+      .join(" "),
+    sortValues: [
+      lead.name,
+      lead.area ?? "",
+      LEAD_SOURCE_LABELS[lead.source],
+      lead.salesPerson?.name ?? "",
+      // Sort by pipeline order, not alphabetically — "New, Contacted,
+      // Interested, ..." is the meaningful ordering for a status column.
+      LEAD_STATUS_ORDER.indexOf(lead.status),
+      toDateInputValue(lead.followUpDate),
+      toDateInputValue(lead.entryDate),
+      lead.value,
+      "",
+    ],
+    cells: [
+      <div key="c">
+        <div className="font-semibold text-ink">{lead.name}</div>
+        <div className="text-xs text-muted">{lead.phone}</div>
+      </div>,
+      <div key="a">
+        <div className="text-ink">{lead.area || "—"}</div>
+        <div className="text-xs text-muted">{lead.package || ""}</div>
+      </div>,
+      <span key="s" className="text-ink">
+        {LEAD_SOURCE_LABELS[lead.source]}
+      </span>,
+      <span key="sp" className="text-ink">
+        {lead.salesPerson?.name ?? "—"}
+      </span>,
+      <LeadStatusBadge key="st" status={lead.status} />,
+      <span key="f" className="text-ink">
+        {formatDate(lead.followUpDate)}
+      </span>,
+      <span key="e" className="text-xs text-muted">
+        {formatDate(lead.entryDate)}
+      </span>,
+      <span key="v" className="font-display font-semibold text-ink">
+        {formatMoney(lead.value)}
+      </span>,
+      ...(canWrite || canDelete
+        ? [
+            <div key="act" className="flex items-center justify-end gap-1">
+              {canWrite ? (
+                <Link
+                  href={`/leads/${lead.id}/edit`}
+                  className="rounded-lg px-2 py-1 text-xs font-semibold text-signal-dark transition-colors hover:bg-signal-tint"
+                >
+                  Edit
+                </Link>
+              ) : null}
+              {canDelete ? <DeleteLeadButton id={lead.id} name={lead.name} /> : null}
+            </div>,
+          ]
+        : []),
+    ],
+  }));
+
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Leads</h1>
-          <p className="text-sm text-muted">নতুন lead যোগ করুন, status আপডেট করুন</p>
-        </div>
-        <Link
-          href="/leads/new"
-          className="rounded bg-signal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark"
-        >
-          + নতুন Lead
-        </Link>
-      </div>
+    <PageShell>
+      <PageHeader
+        title="Leads"
+        description="নতুন lead যোগ করুন, status আপডেট করুন"
+        actions={
+          canWrite ? (
+            <ButtonLink href="/leads/new" variant="primary">
+              <PlusIcon />
+              নতুন Lead
+            </ButtonLink>
+          ) : null
+        }
+      />
 
       <StatusFilter
         status={status}
@@ -62,68 +144,17 @@ export default async function LeadsPage({
         ]}
       />
 
-      <div className="overflow-x-auto rounded border border-line bg-card">
-        {leads.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted">
-            {status === "all"
-              ? "এখনও কোনো Lead নেই"
-              : `"${LEAD_STATUS_LABELS[status]}" status-এ কোনো Lead নেই`}
-          </p>
-        ) : (
-          <table className="w-full min-w-[900px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-medium">Customer</th>
-                <th className="px-4 py-3 font-medium">Area / Package</th>
-                <th className="px-4 py-3 font-medium">Source</th>
-                <th className="px-4 py-3 font-medium">Sales person</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Follow-up</th>
-                <th className="px-4 py-3 font-medium">Added date</th>
-                <th className="px-4 py-3 font-medium">Value</th>
-                <th className="px-4 py-3 font-medium" />
-              </tr>
-            </thead>
-            <tbody>
-              {leads.map((lead) => (
-                <tr key={lead.id} className="border-b border-line last:border-0">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-ink">{lead.name}</div>
-                    <div className="text-xs text-muted">{lead.phone}</div>
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="text-ink">{lead.area || "—"}</div>
-                    <div className="text-xs text-muted">{lead.package || ""}</div>
-                  </td>
-                  <td className="px-4 py-3 text-ink">{lead.source}</td>
-                  <td className="px-4 py-3 text-ink">{lead.salesPerson?.name ?? "—"}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${LEAD_STATUS_BADGE_CLASSES[lead.status]}`}
-                    >
-                      {LEAD_STATUS_LABELS[lead.status]}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-ink">{formatDate(lead.followUpDate)}</td>
-                  <td className="px-4 py-3 text-xs text-muted">{formatDate(lead.entryDate)}</td>
-                  <td className="px-4 py-3 text-ink">{formatMoney(lead.value)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center justify-end gap-2">
-                      <Link
-                        href={`/leads/${lead.id}/edit`}
-                        className="text-xs font-semibold text-signal hover:underline"
-                      >
-                        Edit
-                      </Link>
-                      <DeleteLeadButton id={lead.id} name={lead.name} />
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        minWidth="960px"
+        filterPlaceholder="নাম, নম্বর বা এলাকা দিয়ে ফিল্টার"
+        emptyMessage={
+          status === "all"
+            ? "এখনও কোনো Lead নেই"
+            : `"${LEAD_STATUS_LABELS[status]}" status-এ কোনো Lead নেই`
+        }
+      />
+    </PageShell>
   );
 }

@@ -67,8 +67,8 @@ export function SpPivotTable({
       </div>
       {totalLeadsForFilter !== undefined ? (
         <p className="mt-2 text-xs text-muted">
-          যাচাই: এই টেবিলের সর্বমোট ({pivot.grandTotal}) = উপরের Total leads ({totalLeadsForFilter}) — মিলে গেলে বুঝবেন
-          কোনো Lead বাদ পড়েনি বা দুইবার গোনা হয়নি।
+          যাচাই: এই টেবিলের সর্বমোট ({pivot.grandTotal}) = উপরের Total leads ({totalLeadsForFilter})
+          — মিলে গেলে বুঝবেন কোনো Lead বাদ পড়েনি বা দুইবার গোনা হয়নি।
         </p>
       ) : null}
     </div>

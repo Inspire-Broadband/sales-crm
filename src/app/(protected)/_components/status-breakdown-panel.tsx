@@ -24,7 +24,9 @@ export function StatusBreakdownPanel({
       <div className="mt-3 flex flex-col gap-2">
         {breakdown.map((row) => (
           <div key={row.status} className="flex items-center gap-3 text-sm">
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${LEAD_STATUS_DOT_CLASSES[row.status]}`} />
+            <span
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${LEAD_STATUS_DOT_CLASSES[row.status]}`}
+            />
             <span className="w-24 shrink-0 text-ink">{LEAD_STATUS_LABELS[row.status]}</span>
             <span className="h-2 flex-1 overflow-hidden rounded-full bg-line">
               <span

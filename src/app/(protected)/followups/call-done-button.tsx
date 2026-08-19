@@ -1,5 +1,5 @@
-"use client";
-
+import { Button } from "@/components/ui/button";
+import { CallIcon, CheckIcon } from "@/components/ui/icons";
 import { toggleCallDone } from "./actions";
 
 /**
@@ -11,21 +11,22 @@ import { toggleCallDone } from "./actions";
 export function CallDoneButton({ id, isDoneToday }: { id: string; isDoneToday: boolean }) {
   return (
     <form action={toggleCallDone.bind(null, id)}>
-      <button
+      <Button
         type="submit"
+        size="sm"
+        variant={isDoneToday ? "secondary" : "secondary"}
+        className={
+          isDoneToday ? "border-green bg-green-tint text-ink hover:bg-green-tint" : undefined
+        }
         title={
           isDoneToday
             ? "আজকে কল করা হয়েছে — আবার ক্লিক করলে পূর্বাবস্থায় ফিরবে"
             : "কল করা হয়ে গেলে ক্লিক করুন"
         }
-        className={
-          isDoneToday
-            ? "rounded border border-green bg-green-tint px-2.5 py-1 text-xs font-semibold text-green"
-            : "rounded border border-line px-2.5 py-1 text-xs font-semibold text-ink-soft transition-colors hover:bg-paper"
-        }
       >
-        {isDoneToday ? "✓ কল হয়েছে" : "কল করুন"}
-      </button>
+        {isDoneToday ? <CheckIcon /> : <CallIcon />}
+        {isDoneToday ? "কল হয়েছে" : "কল করুন"}
+      </Button>
     </form>
   );
 }

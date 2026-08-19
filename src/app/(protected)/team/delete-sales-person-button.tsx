@@ -1,25 +1,15 @@
-"use client";
-
+import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
 import { deleteSalesPerson } from "./actions";
 
-/** Small confirm-then-delete form, bound to a single sales person's id — mirrors `DeleteLeadButton`. */
+/** Delete control for a Sales team row — see `DeleteLeadButton` for the shared rationale. */
 export function DeleteSalesPersonButton({ id, name }: { id: string; name: string }) {
   return (
-    <form
+    <ConfirmActionButton
       action={deleteSalesPerson.bind(null, id)}
-      onSubmit={(event) => {
-        if (!window.confirm(`"${name}" — এই Sales person কে মুছে ফেলতে চান?`)) {
-          event.preventDefault();
-        }
-      }}
-    >
-      <button
-        type="submit"
-        aria-label="Delete"
-        className="rounded p-1.5 text-muted transition-colors hover:bg-coral-tint hover:text-coral"
-      >
-        মুছুন
-      </button>
-    </form>
+      trigger="icon"
+      triggerLabel={`${name} — Sales person মুছুন`}
+      title="Sales person মুছে ফেলবেন?"
+      description={`"${name}" — এই Sales person কে তালিকা থেকে সরানো হবে।`}
+    />
   );
 }

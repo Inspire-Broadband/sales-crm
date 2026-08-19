@@ -67,7 +67,11 @@ export default async function AdminUsersPage() {
                       >
                         Edit
                       </Link>
-                      <DeleteUserButton id={user.id} name={user.name} isSelf={user.id === ctx.userId} />
+                      <DeleteUserButton
+                        id={user.id}
+                        name={user.name}
+                        isSelf={user.id === ctx.userId}
+                      />
                     </div>
                   </td>
                 </tr>

@@ -1,9 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { ButtonLink } from "@/components/ui/button";
+import { DataTable, type DataTableRow } from "@/components/ui/data-table";
+import { PlusIcon } from "@/components/ui/icons";
+import { PageHeader, PageShell } from "@/components/ui/layout";
 import { computeSpMetrics } from "@/lib/reporting/achievement";
 import { formatMoney, todayAsDateInputValue } from "@/lib/format";
-import { requirePermissionOrRedirect } from "@/lib/permissions";
+import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext } from "@/lib/scope";
 import { canManageSalesPeople, listScopedSalesPeople } from "@/lib/team/queries";
@@ -14,6 +18,13 @@ import { MonthFilter } from "./month-filter";
 /** `"YYYY-MM"` for the current local month — matches `todayAsDateInputValue`'s local-calendar rationale (see `src/lib/format.ts`). */
 function currentMonthValue(): string {
   return todayAsDateInputValue().slice(0, 7);
+}
+
+/** Achievement colour: on/over target, roughly halfway, or behind. */
+function achievementClass(pct: number): string {
+  if (pct >= 100) return "text-green";
+  if (pct >= 50) return "text-ink";
+  return "text-coral";
 }
 
 export default async function TeamPage({
@@ -39,85 +50,107 @@ export default async function TeamPage({
   // canManageSalesPeople's doc comment in @/lib/team/queries.ts). Mirrors
   // the prototype's renderTeam() hiding add-sp/edit-sp/delete-sp behind
   // the exact same `${scope ? '' : ...}` conditional whenever a scope is
-  // active.
-  const canManageRoster = canManageSalesPeople(ctx);
+  // active. Task 13 additionally requires the role's own TEAM write/delete
+  // permissions, so a Manager whose role had `write` revoked stops being
+  // offered the controls too.
+  const managesRoster = canManageSalesPeople(ctx);
+  const canWrite = managesRoster && hasPermission(ctx, Feature.TEAM, "write");
+  const canDelete = managesRoster && hasPermission(ctx, Feature.TEAM, "delete");
+
+  const columns = [
+    { id: "name", header: "Name" },
+    { id: "target", header: `Target (${month})`, align: "right" as const },
+    { id: "totalLeads", header: "Total leads", align: "right" as const },
+    { id: "won", header: "Won", align: "right" as const },
+    { id: "lost", header: "Lost", align: "right" as const },
+    { id: "achieved", header: "Achieved", align: "right" as const },
+    { id: "achievement", header: "Achievement", align: "right" as const },
+    ...(canWrite || canDelete
+      ? [{ id: "actions", header: "", sortable: false, align: "right" as const }]
+      : []),
+  ];
+
+  const rows: DataTableRow[] = salesPeople.map((sp, index) => {
+    const m = metrics[index];
+    return {
+      id: sp.id,
+      searchText: [sp.name, sp.phone].filter(Boolean).join(" "),
+      sortValues: [
+        sp.name,
+        m.target,
+        m.totalLeads,
+        m.won,
+        m.lost,
+        m.achieved,
+        m.achievementPct,
+        "",
+      ],
+      cells: [
+        <div key="n">
+          <div className="font-semibold text-ink">{sp.name}</div>
+          <div className="text-xs text-muted">{sp.phone || "—"}</div>
+        </div>,
+        <span key="t" className="text-ink">
+          {formatMoney(m.target)}
+        </span>,
+        <span key="tl" className="text-ink">
+          {m.totalLeads}
+        </span>,
+        <span key="w" className="text-ink">
+          {m.won}
+        </span>,
+        <span key="l" className="text-ink">
+          {m.lost}
+        </span>,
+        <span key="a" className="font-display font-semibold text-ink">
+          {formatMoney(m.achieved)}
+        </span>,
+        <span key="pct" className={`font-display font-bold ${achievementClass(m.achievementPct)}`}>
+          {m.achievementPct}%
+        </span>,
+        ...(canWrite || canDelete
+          ? [
+              <div key="act" className="flex items-center justify-end gap-1">
+                {canWrite ? (
+                  <Link
+                    href={`/team/${sp.id}/edit`}
+                    className="rounded-lg px-2 py-1 text-xs font-semibold text-signal-dark transition-colors hover:bg-signal-tint"
+                  >
+                    Edit
+                  </Link>
+                ) : null}
+                {canDelete ? <DeleteSalesPersonButton id={sp.id} name={sp.name} /> : null}
+              </div>,
+            ]
+          : []),
+      ],
+    };
+  });
 
   return (
-    <div className="flex flex-col gap-6 p-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-ink">Sales team</h1>
-          <p className="text-sm text-muted">
-            নির্বাচিত মাসের টার্গেট ও পারফরম্যান্স — বাকি সব হিসাব Leads থেকে অটো আসবে
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <MonthFilter month={month} />
-          {canManageRoster ? (
-            <Link
-              href="/team/new"
-              className="rounded bg-signal px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-signal-dark"
-            >
-              + নতুন Sales person
-            </Link>
-          ) : null}
-        </div>
-      </div>
+    <PageShell>
+      <PageHeader
+        title="Sales team"
+        description="নির্বাচিত মাসের টার্গেট ও পারফরম্যান্স — বাকি সব হিসাব Leads থেকে অটো আসবে"
+        actions={
+          <>
+            <MonthFilter month={month} />
+            {canWrite ? (
+              <ButtonLink href="/team/new" variant="primary">
+                <PlusIcon />
+                নতুন Sales person
+              </ButtonLink>
+            ) : null}
+          </>
+        }
+      />
 
-      <div className="overflow-x-auto rounded border border-line bg-card">
-        {salesPeople.length === 0 ? (
-          <p className="p-8 text-center text-sm text-muted">এখনও কোনো Sales person যোগ হয়নি</p>
-        ) : (
-          <table className="w-full min-w-[800px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-line text-xs uppercase tracking-wide text-muted">
-                <th className="px-4 py-3 font-medium">Name</th>
-                <th className="px-4 py-3 font-medium">Target ({month})</th>
-                <th className="px-4 py-3 font-medium">Total leads</th>
-                <th className="px-4 py-3 font-medium">Won</th>
-                <th className="px-4 py-3 font-medium">Lost</th>
-                <th className="px-4 py-3 font-medium">Achieved</th>
-                <th className="px-4 py-3 font-medium">Achievement</th>
-                <th className="px-4 py-3 font-medium" />
-              </tr>
-            </thead>
-            <tbody>
-              {salesPeople.map((sp, index) => {
-                const m = metrics[index];
-                return (
-                  <tr key={sp.id} className="border-b border-line last:border-0">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-ink">{sp.name}</div>
-                      <div className="text-xs text-muted">{sp.phone || "—"}</div>
-                    </td>
-                    <td className="px-4 py-3 text-ink">{formatMoney(m.target)}</td>
-                    <td className="px-4 py-3 text-ink">{m.totalLeads}</td>
-                    <td className="px-4 py-3 text-ink">{m.won}</td>
-                    <td className="px-4 py-3 text-ink">{m.lost}</td>
-                    <td className="px-4 py-3 text-ink">{formatMoney(m.achieved)}</td>
-                    <td className="px-4 py-3">
-                      <span className="font-semibold text-ink">{m.achievementPct}%</span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {canManageRoster ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <Link
-                            href={`/team/${sp.id}/edit`}
-                            className="text-xs font-semibold text-signal hover:underline"
-                          >
-                            Edit
-                          </Link>
-                          <DeleteSalesPersonButton id={sp.id} name={sp.name} />
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
+      <DataTable
+        columns={columns}
+        rows={rows}
+        minWidth="880px"
+        emptyMessage="এখনও কোনো Sales person যোগ হয়নি"
+      />
+    </PageShell>
   );
 }

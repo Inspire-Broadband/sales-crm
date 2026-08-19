@@ -55,7 +55,13 @@ function isLeadSource(value: string): value is LeadSource {
 export default async function ReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sp?: string; source?: string; from?: string; to?: string; gran?: string }>;
+  searchParams: Promise<{
+    sp?: string;
+    source?: string;
+    from?: string;
+    to?: string;
+    gran?: string;
+  }>;
 }) {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
@@ -68,7 +74,9 @@ export default async function ReportPage({
   const allTime = await getAllTimeRange(ctx);
   const from = parseDateParam(params.from) ?? allTime.from;
   const to = parseDateParam(params.to) ?? allTime.to;
-  const granularity: VolumeGranularity = VALID_GRANULARITIES.includes(params.gran as VolumeGranularity)
+  const granularity: VolumeGranularity = VALID_GRANULARITIES.includes(
+    params.gran as VolumeGranularity,
+  )
     ? (params.gran as VolumeGranularity)
     : "month";
 
@@ -136,14 +144,19 @@ export default async function ReportPage({
     <div className="flex flex-col gap-6 p-6">
       <div>
         <h1 className="text-xl font-semibold text-ink">Report</h1>
-        <p className="text-sm text-muted">Date range ও Sales person অনুযায়ী পারফরম্যান্স রিপোর্ট</p>
+        <p className="text-sm text-muted">
+          Date range ও Sales person অনুযায়ী পারফরম্যান্স রিপোর্ট
+        </p>
       </div>
 
       <ReportFilters
         values={filterValues}
         salesPersonOptions={ctx.linkedSalesPersonId ? null : salesPeople}
         scopedName={ctx.linkedSalesPersonId ? (salesPeople[0]?.name ?? null) : null}
-        sourceOptions={LEAD_SOURCE_ORDER.map((source) => ({ value: source, label: LEAD_SOURCE_LABELS[source] }))}
+        sourceOptions={LEAD_SOURCE_ORDER.map((source) => ({
+          value: source,
+          label: LEAD_SOURCE_LABELS[source],
+        }))}
         allTimeFrom={toDateParam(allTime.from)}
         allTimeTo={toDateParam(allTime.to)}
       />
@@ -157,10 +170,12 @@ export default async function ReportPage({
       />
 
       <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">Sales Person Lead Volume — দৈনিক / মাসিক / বাৎসরিক</h3>
+        <h3 className="text-sm font-semibold text-ink">
+          Sales Person Lead Volume — দৈনিক / মাসিক / বাৎসরিক
+        </h3>
         <p className="mb-3 mt-1 text-xs text-muted">
-          প্রতিটা Sales person কবে কতগুলো Lead তৈরি করেছে (entry date অনুযায়ী) — কোনো Lead বাদ যায় না, দুইবারও গোনা হয়
-          না
+          প্রতিটা Sales person কবে কতগুলো Lead তৈরি করেছে (entry date অনুযায়ী) — কোনো Lead বাদ যায়
+          না, দুইবারও গোনা হয় না
         </p>
         <VolumeGranularityTabs current={granularity} />
         <SpPivotTable
@@ -171,7 +186,9 @@ export default async function ReportPage({
       </div>
 
       <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">Sales Person x Area — সর্বমোট Lead রিপোর্ট</h3>
+        <h3 className="text-sm font-semibold text-ink">
+          Sales Person x Area — সর্বমোট Lead রিপোর্ট
+        </h3>
         <p className="mb-3 mt-1 text-xs text-muted">
           প্রতিটা Sales person কোন এলাকায় কতগুলো Lead তৈরি করেছে (বর্তমান filter অনুযায়ী)
         </p>
@@ -179,17 +196,27 @@ export default async function ReportPage({
       </div>
 
       <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">Sales Person x Corporate/Home — Lead রিপোর্ট</h3>
+        <h3 className="text-sm font-semibold text-ink">
+          Sales Person x Corporate/Home — Lead রিপোর্ট
+        </h3>
         <p className="mb-3 mt-1 text-xs text-muted">
-          প্রতিটা Sales person Corporate না Home — কোন ধরনের লিড কতগুলো এনেছে (বর্তমান filter অনুযায়ী)
+          প্রতিটা Sales person Corporate না Home — কোন ধরনের লিড কতগুলো এনেছে (বর্তমান filter
+          অনুযায়ী)
         </p>
-        <SpPivotTable pivot={leadConnPivot} rowHeader="Connection type" totalLeadsForFilter={kpis.totalLeads} />
+        <SpPivotTable
+          pivot={leadConnPivot}
+          rowHeader="Connection type"
+          totalLeadsForFilter={kpis.totalLeads}
+        />
       </div>
 
       <div className="rounded border border-line bg-card p-4">
-        <h3 className="text-sm font-semibold text-ink">সর্বমোট Corporate ও Home Customer রিপোর্ট</h3>
+        <h3 className="text-sm font-semibold text-ink">
+          সর্বমোট Corporate ও Home Customer রিপোর্ট
+        </h3>
         <p className="mb-3 mt-1 text-xs text-muted">
-          এই filter অনুযায়ী (Join date ভিত্তিক) স্থায়ী Customer-দের Corporate/Home বিভাজন, প্রতি Sales person অনুযায়ী
+          এই filter অনুযায়ী (Join date ভিত্তিক) স্থায়ী Customer-দের Corporate/Home বিভাজন, প্রতি
+          Sales person অনুযায়ী
         </p>
         {customerConnPivot.grandTotal > 0 ? (
           <div className="mb-4 grid grid-cols-3 gap-4">
@@ -239,7 +266,9 @@ export default async function ReportPage({
                     <td className="px-3 py-2 text-ink">{row.totalLeads}</td>
                     <td className="px-3 py-2 text-ink">{row.won}</td>
                     <td className="px-3 py-2 text-ink">{row.lost}</td>
-                    <td className="px-3 py-2 text-ink">{row.target ? formatMoney(row.target) : "—"}</td>
+                    <td className="px-3 py-2 text-ink">
+                      {row.target ? formatMoney(row.target) : "—"}
+                    </td>
                     <td className="px-3 py-2 text-ink">{formatMoney(row.achieved)}</td>
                     <td className="px-3 py-2">
                       <span
@@ -272,9 +301,10 @@ export default async function ReportPage({
           </div>
         )}
         <p className="mt-2 text-xs text-muted">
-          নোট: এই টেবিল সবসময় সম্পূর্ণ Date range-এর হিসাব দেখায় — উপরের Lead source filter এই টেবিলে প্রযোজ্য নয় (Target
-          Achievement Lead source অনুযায়ী ভাগ করা যায় না)। কোনো Sales person ছাড়া (Unassigned) Lead এই টেবিলে আলাদা সারিতে
-          দেখানো হয়, তাই এই টেবিলের Sales person সারিগুলোর সর্বমোট উপরের Total leads KPI-এর চেয়ে কম হতে পারে।
+          নোট: এই টেবিল সবসময় সম্পূর্ণ Date range-এর হিসাব দেখায় — উপরের Lead source filter এই
+          টেবিলে প্রযোজ্য নয় (Target Achievement Lead source অনুযায়ী ভাগ করা যায় না)। কোনো Sales
+          person ছাড়া (Unassigned) Lead এই টেবিলে আলাদা সারিতে দেখানো হয়, তাই এই টেবিলের Sales
+          person সারিগুলোর সর্বমোট উপরের Total leads KPI-এর চেয়ে কম হতে পারে।
         </p>
       </div>
 
@@ -294,7 +324,9 @@ export default async function ReportPage({
             <tbody>
               {sourceBreakdown.map((row) => (
                 <tr key={row.source} className="border-b border-line last:border-0">
-                  <td className="px-3 py-2 font-medium text-ink">{LEAD_SOURCE_LABELS[row.source]}</td>
+                  <td className="px-3 py-2 font-medium text-ink">
+                    {LEAD_SOURCE_LABELS[row.source]}
+                  </td>
                   <td className="px-3 py-2 text-ink">{row.totalLeads}</td>
                   <td className="px-3 py-2 text-ink">{row.won}</td>
                   <td className="px-3 py-2 text-ink">{row.lost}</td>

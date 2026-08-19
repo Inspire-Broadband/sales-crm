@@ -17,7 +17,12 @@ export default async function NewUserPage() {
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6 p-6">
       <h1 className="text-xl font-semibold text-ink">নতুন User যোগ করুন</h1>
-      <UserForm action={createUserAction} roles={roles} salesPeople={salesPeople} submitLabel="যোগ করুন" />
+      <UserForm
+        action={createUserAction}
+        roles={roles}
+        salesPeople={salesPeople}
+        submitLabel="যোগ করুন"
+      />
     </div>
   );
 }

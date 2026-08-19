@@ -1,39 +1,29 @@
-"use client";
+import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
 
 /**
- * Small "×" delete control shared by the Area and Booth Location lists —
- * same confirm-then-delete-form shape as `DeleteLeadButton`
- * (`src/app/(protected)/leads/delete-lead-button.tsx`), just rendered as an
- * inline chip suffix instead of a table-row action (matches the
- * prototype's `.role-tab` chips, `reference/inspire-broadband-crm.html`
- * ~line 1633).
+ * "×" delete control shared by the Area and Booth Location chip lists
+ * (matches the prototype's chips, `reference/inspire-broadband-crm.html`
+ * ~line 1633). Same confirmation dialog as every other delete in the app —
+ * see `ConfirmActionButton`.
  */
 export function DeleteReferenceItemButton({
   id,
   name,
   action,
+  kind,
 }: {
   id: string;
   name: string;
   action: (id: string) => Promise<void>;
+  kind: string;
 }) {
   return (
-    <form
+    <ConfirmActionButton
       action={action.bind(null, id)}
-      onSubmit={(event) => {
-        if (!window.confirm(`"${name}" মুছে ফেলতে চান?`)) {
-          event.preventDefault();
-        }
-      }}
-      className="inline"
-    >
-      <button
-        type="submit"
-        aria-label={`Delete ${name}`}
-        className="ml-1.5 font-bold text-muted opacity-60 transition-opacity hover:opacity-100"
-      >
-        ×
-      </button>
-    </form>
+      trigger="chip"
+      triggerLabel={`${name} মুছুন`}
+      title={`${kind} মুছে ফেলবেন?`}
+      description={`"${name}" আর suggestion তালিকায় দেখা যাবে না।`}
+    />
   );
 }

@@ -42,7 +42,9 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           required
           className={inputClass}
         />
-        {state.fieldErrors.name ? <p className="text-xs text-coral">{state.fieldErrors.name}</p> : null}
+        {state.fieldErrors.name ? (
+          <p className="text-xs text-coral">{state.fieldErrors.name}</p>
+        ) : null}
       </div>
 
       <div className={fieldClass}>
@@ -64,7 +66,10 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
 
       <div className={fieldClass}>
         <label className={labelClass} htmlFor="password">
-          Password {user ? <span className="font-normal text-muted">(পরিবর্তন না করলে ফাঁকা রাখুন)</span> : null}
+          Password{" "}
+          {user ? (
+            <span className="font-normal text-muted">(পরিবর্তন না করলে ফাঁকা রাখুন)</span>
+          ) : null}
         </label>
         <input
           id="password"
@@ -100,7 +105,9 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
             </option>
           ))}
         </select>
-        {state.fieldErrors.roleId ? <p className="text-xs text-coral">{state.fieldErrors.roleId}</p> : null}
+        {state.fieldErrors.roleId ? (
+          <p className="text-xs text-coral">{state.fieldErrors.roleId}</p>
+        ) : null}
       </div>
 
       <div className={fieldClass}>
@@ -121,8 +128,8 @@ export function UserForm({ user, roles, salesPeople, action, submitLabel }: User
           ))}
         </select>
         <p className="text-xs text-muted">
-          একটি Sales person-এর সাথে link করলে সেই User শুধু তার নিজের Lead/Customer/Team ডেটা
-          দেখতে পাবে।
+          একটি Sales person-এর সাথে link করলে সেই User শুধু তার নিজের Lead/Customer/Team ডেটা দেখতে
+          পাবে।
         </p>
       </div>
 

@@ -1,25 +1,15 @@
-"use client";
-
+import { ConfirmActionButton } from "@/components/ui/confirm-action-button";
 import { deleteCustomer } from "./actions";
 
-/** Small confirm-then-delete form, bound to a single customer's id. */
+/** Delete control for a Customers row — see `DeleteLeadButton` for the shared rationale. */
 export function DeleteCustomerButton({ id, name }: { id: string; name: string }) {
   return (
-    <form
+    <ConfirmActionButton
       action={deleteCustomer.bind(null, id)}
-      onSubmit={(event) => {
-        if (!window.confirm(`"${name}" — এই Customer টি মুছে ফেলতে চান?`)) {
-          event.preventDefault();
-        }
-      }}
-    >
-      <button
-        type="submit"
-        aria-label="Delete"
-        className="rounded p-1.5 text-muted transition-colors hover:bg-coral-tint hover:text-coral"
-      >
-        মুছুন
-      </button>
-    </form>
+      trigger="icon"
+      triggerLabel={`${name} — Customer মুছুন`}
+      title="Customer মুছে ফেলবেন?"
+      description={`"${name}" — এই Customer টি তালিকা থেকে সরে যাবে।`}
+    />
   );
 }

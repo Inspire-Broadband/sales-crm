@@ -3,7 +3,11 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Feature } from "@/generated/prisma/enums";
-import { FEATURE_LABELS, PERMISSION_ACTIONS, PERMISSION_ACTION_LABELS } from "@/lib/roles/constants";
+import {
+  FEATURE_LABELS,
+  PERMISSION_ACTIONS,
+  PERMISSION_ACTION_LABELS,
+} from "@/lib/roles/constants";
 import type { PermissionFlags, RoleWithPermissions } from "@/lib/roles/queries";
 import { createRole, deleteRole, saveRolePermissions } from "./actions";
 
@@ -74,10 +78,7 @@ export function RoleEditor({ initialRoles }: { initialRoles: RoleWithPermissions
     });
   }, [initialRoles]);
 
-  const roleList = useMemo(
-    () => baseline.map((role) => draft[role.id] ?? role),
-    [baseline, draft],
-  );
+  const roleList = useMemo(() => baseline.map((role) => draft[role.id] ?? role), [baseline, draft]);
 
   const selectedRole = roleList.find((role) => role.id === selectedRoleId) ?? roleList[0];
 
