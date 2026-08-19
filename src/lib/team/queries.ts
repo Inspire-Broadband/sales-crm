@@ -111,6 +111,38 @@ export async function getScopedSalesPersonById(ctx: UserContext, id: string) {
 }
 
 /**
+ * The set of `SalesPerson` ids that currently have at least one `User`
+ * linked to them (`User.linkedSalesPersonId`) — used by the Team page to
+ * disable/explain the delete control for a row whose deletion would
+ * silently un-scope a still-active login (see `deleteSalesPerson` in
+ * `./actions.ts` for the server-side guard this UI hint mirrors;
+ * `User.linkedSalesPersonId` is `ON DELETE SET NULL`, and a `null`
+ * `linkedSalesPersonId` reads as "unrestricted" in `getScopedWhere`
+ * (`@/lib/scope.ts`), so deleting a linked `SalesPerson` out from under a
+ * live account would promote that account from "sees only their own data"
+ * to "sees everything").
+ */
+export async function salesPersonIdsWithLinkedUsers(): Promise<Set<string>> {
+  const rows = await prisma.user.findMany({
+    where: { linkedSalesPersonId: { not: null } },
+    select: { linkedSalesPersonId: true },
+  });
+  return new Set(rows.map((row) => row.linkedSalesPersonId as string));
+}
+
+/**
+ * Does any `User` currently link to this one `SalesPerson`? The
+ * single-id counterpart of `salesPersonIdsWithLinkedUsers` above — used by
+ * `deleteSalesPerson`'s (`./actions.ts`) server-side guard, which is the
+ * one that actually matters (never trust the client-side
+ * `salesPersonIdsWithLinkedUsers`-driven `disabledReason` hint alone).
+ */
+export async function hasLinkedUser(salesPersonId: string): Promise<boolean> {
+  const count = await prisma.user.count({ where: { linkedSalesPersonId: salesPersonId } });
+  return count > 0;
+}
+
+/**
  * Every `SalesPerson`, unscoped — the "link to a Sales person" `<select>`
  * on the Admin Users form (`src/app/(protected)/admin/users/`). Unlike
  * every other `SalesPerson` read in this app, this is deliberately not

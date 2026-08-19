@@ -10,7 +10,11 @@ import { formatMoney, todayAsDateInputValue } from "@/lib/format";
 import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUserContext } from "@/lib/scope";
-import { canManageSalesPeople, listScopedSalesPeople } from "@/lib/team/queries";
+import {
+  canManageSalesPeople,
+  listScopedSalesPeople,
+  salesPersonIdsWithLinkedUsers,
+} from "@/lib/team/queries";
 import { MONTH_REGEX } from "@/lib/validation/sales-person";
 import { DeleteSalesPersonButton } from "./delete-sales-person-button";
 import { MonthFilter } from "./month-filter";
@@ -56,6 +60,7 @@ export default async function TeamPage({
   const managesRoster = canManageSalesPeople(ctx);
   const canWrite = managesRoster && hasPermission(ctx, Feature.TEAM, "write");
   const canDelete = managesRoster && hasPermission(ctx, Feature.TEAM, "delete");
+  const linkedSalesPersonIds = canDelete ? await salesPersonIdsWithLinkedUsers() : new Set<string>();
 
   const columns = [
     { id: "name", header: "Name" },
@@ -119,7 +124,13 @@ export default async function TeamPage({
                     Edit
                   </Link>
                 ) : null}
-                {canDelete ? <DeleteSalesPersonButton id={sp.id} name={sp.name} /> : null}
+                {canDelete ? (
+                  <DeleteSalesPersonButton
+                    id={sp.id}
+                    name={sp.name}
+                    hasLinkedUser={linkedSalesPersonIds.has(sp.id)}
+                  />
+                ) : null}
               </div>,
             ]
           : []),

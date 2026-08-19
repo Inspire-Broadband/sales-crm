@@ -3,7 +3,7 @@
 import { Feature } from "@/generated/prisma/enums";
 import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
-import { canManageSalesPeople } from "@/lib/team/queries";
+import { canManageSalesPeople, hasLinkedUser } from "@/lib/team/queries";
 import { getCurrentUserContext } from "@/lib/scope";
 import { salesPersonSchema, salesTargetSchema } from "@/lib/validation/sales-person";
 import { redirect } from "next/navigation";
@@ -255,6 +255,19 @@ export async function upsertSalesTarget(
  * `Lead.salesPersonId`/`Customer.salesPersonId` pointing at it, which is
  * roster management, not something a linked agent should be able to do to
  * themselves through this page.
+ *
+ * Guard: refuses to delete a `SalesPerson` that still has a `User` linked
+ * to it (`User.linkedSalesPersonId`), mirroring `deleteRole`'s
+ * "still referenced" guard in `@/lib/roles/queries.ts`. Without this, the
+ * FK's `ON DELETE SET NULL` would silently null out that User's
+ * `linkedSalesPersonId` — and `getScopedWhere` (`@/lib/scope.ts`) treats a
+ * `null` `linkedSalesPersonId` as "unrestricted", so a departed
+ * salesperson's roster row being deleted would silently promote their
+ * still-active login from "sees only their own data" to "sees everything",
+ * with no UI signal. The Team page (`page.tsx`) additionally disables the
+ * delete control up front for such a row (via
+ * `salesPersonIdsWithLinkedUsers`), but this check is the one that actually
+ * matters — never trust the client-side hiding alone.
  */
 export async function deleteSalesPerson(id: string): Promise<void> {
   const ctx = await getCurrentUserContext();
@@ -268,6 +281,16 @@ export async function deleteSalesPerson(id: string): Promise<void> {
   }
 
   if (!canManageSalesPeople(ctx)) {
+    redirect("/team");
+  }
+
+  if (await hasLinkedUser(id)) {
+    // Reject rather than let the FK's ON DELETE SET NULL silently unscope
+    // a live login — see the doc comment above. Same "redirect back
+    // without performing the mutation" idiom `deleteUserAction`'s
+    // self-delete guard uses (`admin/users/actions.ts`); the Team page's
+    // `disabledReason` hint is what actually surfaces the "why" to the
+    // admin, same as `DeleteUserButton`'s self-delete `disabledReason`.
     redirect("/team");
   }
 
