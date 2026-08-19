@@ -17,7 +17,12 @@ function currentMonthValue(): string {
 export default async function NewSalesPersonPage() {
   const ctx = await getCurrentUserContext();
   if (!ctx) redirect("/login");
-  requirePermissionOrRedirect(ctx, Feature.TEAM, "view");
+  // `write`, not `view`, for the same reason as the other five form pages
+  // (Task 13 review). This is orthogonal to the `canManageSalesPeople`
+  // scope check below: that one bounces a *linked* Sales Agent, this one
+  // bounces any role whose TEAM permission is read-only — /team already
+  // hides the entry-point link for both.
+  requirePermissionOrRedirect(ctx, Feature.TEAM, "write");
 
   // Creating a new roster entry is Admin/Manager only (see actions.ts's
   // createSalesPerson doc comment) — a linked Sales Agent landing on this
