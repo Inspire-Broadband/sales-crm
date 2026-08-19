@@ -32,7 +32,15 @@ export const config = {
   matcher: [
     // Everything except: the login page itself, NextAuth's own API routes
     // (must stay reachable while signed out, or sign-in can never
-    // complete), and Next's static/image asset routes.
-    "/((?!login|api/auth|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)",
+    // complete), Next's static/image asset routes, and static files in
+    // `public/` (matched by extension).
+    //
+    // The `public/` exclusion is load-bearing, not tidiness: `next/image`
+    // fetches the source file back over HTTP through this same proxy, so
+    // without it `/_next/image?url=/logo-mark.png` gets the redirect-to-
+    // login HTML instead of a PNG and answers 400 "not a valid image".
+    // The brand logo also has to render on `/login`, i.e. while signed
+    // out, where the redirect would otherwise apply.
+    "/((?!login|api/auth|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt|.*\\.(?:png|jpg|jpeg|gif|webp|svg|ico|woff2)$).*)",
   ],
 };
