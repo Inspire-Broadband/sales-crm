@@ -43,11 +43,6 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <p className="mb-5 mt-1 text-sm text-muted">Sales CRM-এ প্রবেশ করতে Login করুন</p>
 
         <LoginForm callbackUrl={callbackUrl} />
-
-        <p className="mt-4 text-xs text-muted">
-          Default admin — username: <span className="font-semibold text-ink-soft">admin</span>,
-          password: <span className="font-semibold text-ink-soft">admin123</span>
-        </p>
       </div>
     </div>
   );
