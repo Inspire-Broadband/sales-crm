@@ -1,0 +1,37 @@
+# Caddyfile — reverse proxy + TLS termination in front of the `app`
+# service. Caddy listens on 80/443 (see docker-compose.yml `proxy` service)
+# and forwards everything to the Next.js app over the internal Docker
+# network at app:3000.
+#
+# DOMAIN comes from the environment (.env -> docker-compose.yml -> here as
+# {$DOMAIN}). Two deployment shapes are supported — pick the one that
+# matches your situation:
+#
+# 1. Public domain, automatic Let's Encrypt HTTPS (this file's default).
+#    In .env: DOMAIN=crm.yourcompany.com
+#    Requirements: that domain's DNS A/AAAA record points at this server's
+#    public IP, and ports 80 + 443 are reachable from the internet (Caddy
+#    needs port 80 for the ACME HTTP-01 challenge, or 443 for TLS-ALPN).
+#    Caddy then obtains and auto-renews a real trusted certificate with no
+#    further configuration.
+#
+# 2. LAN-only, no public domain — the common case for an on-prem ISP
+#    office server with no public DNS or internet-facing ports.
+#    In .env: DOMAIN=<server's LAN IP or internal hostname>, e.g.
+#    DOMAIN=192.168.1.10 or DOMAIN=crm.lan
+#    Then uncomment the `tls internal` line below. Caddy issues a
+#    self-signed certificate from its own local CA instead of attempting
+#    (and failing) to reach Let's Encrypt. Staff browsers will show a
+#    "connection not private" warning on first visit — either click through
+#    it, or remove the warning office-wide by exporting Caddy's local root
+#    CA and installing it as a trusted CA on staff machines:
+#      docker compose exec proxy cat /data/caddy/pki/authorities/local/root.crt
+#    (see docs/DEPLOY.md for the full walkthrough).
+
+{$DOMAIN} {
+	# Uncomment this line for the LAN-only / no-public-domain case (option 2
+	# above). Leave it commented out for the public-domain case (option 1).
+	# tls internal
+
+	reverse_proxy app:3000
+}
