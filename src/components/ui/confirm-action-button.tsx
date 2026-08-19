@@ -50,15 +50,37 @@ export function ConfirmActionButton({
   const [open, setOpen] = useState(false);
 
   if (disabledReason) {
-    return trigger === "chip" ? (
-      <span
-        aria-disabled="true"
-        title={disabledReason}
-        className={cn("ml-1.5 font-bold text-muted opacity-30", className)}
-      >
-        ×
-      </span>
-    ) : (
+    // Inert placeholder that keeps the column's shape. Deliberately mirrors
+    // the *trigger's* footprint rather than falling back to the label text:
+    // `triggerLabel` is a full sentence ("Admin — User মুছুন") sized for a
+    // screen reader, so rendering it visibly blew out the actions column.
+    if (trigger === "chip") {
+      return (
+        <span
+          aria-disabled="true"
+          title={disabledReason}
+          className={cn("ml-1.5 font-bold text-muted opacity-30", className)}
+        >
+          ×
+        </span>
+      );
+    }
+    if (trigger === "icon") {
+      return (
+        <span
+          aria-disabled="true"
+          aria-label={disabledReason}
+          title={disabledReason}
+          className={cn(
+            "inline-flex size-7 items-center justify-center rounded-lg text-muted opacity-35 [&_svg]:size-3.5",
+            className,
+          )}
+        >
+          <TrashIcon />
+        </span>
+      );
+    }
+    return (
       <span
         aria-disabled="true"
         title={disabledReason}
