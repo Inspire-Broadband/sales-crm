@@ -104,7 +104,7 @@ docker compose logs app
 Every time the `app` container starts (first run and every restart), it runs two steps before the web server comes up:
 
 1. **`prisma migrate deploy`** — applies any database schema changes that haven't been applied yet. Safe to run repeatedly; it's a no-op if the database is already up to date.
-2. **`prisma db seed`** — makes sure the baseline roles/permissions exist, and creates the default `admin` account **only if no admin user exists yet**. It never touches an existing admin's password.
+2. **`prisma db seed`** — makes sure the baseline roles/permissions exist, and creates the default `admin` account **only if no admin user exists yet**. It never touches an existing admin's password, and — as of this fix — it never touches an existing role's permissions either: re-seeding only fills in a permission row that's missing (e.g. for a brand-new feature added by an update), it never resets one that already exists. Any edits made through the Role Management screen survive every container restart and every `docker compose up`.
 
 You'll see both steps logged in `docker compose logs app`, followed by `Ready` once the Next.js server is listening.
 
