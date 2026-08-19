@@ -43,6 +43,15 @@ services:
       # production) refuses to trust a forwarded host unless AUTH_URL is
       # set, which breaks login behind a reverse proxy.
       AUTH_URL: ${AUTH_URL}
+      # The Node runtime defaults to UTC with no TZ set. This app's "today"
+      # (follow-ups, report date ranges, a new Customer's joinDate, default
+      # target month, etc. — see src/lib/format.ts's todayAsDateInputValue)
+      # is computed from the server's local calendar fields, but its users
+      # are in Bangladesh (UTC+6). Without this, "today" on the server would
+      # be a day behind real Bangladesh-local time between 00:00-06:00 BDT.
+      # Stored @db.Date columns are unaffected — they stay UTC-midnight
+      # regardless of TZ; only the runtime's notion of "now"/"today" changes.
+      TZ: ${TZ:-Asia/Dhaka}
     # No `ports:` here on purpose — the app is only reachable through the
     # `proxy` service. Everything goes through Caddy, including plain HTTP
     # on the Docker network between proxy and app.

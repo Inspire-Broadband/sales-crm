@@ -74,6 +74,7 @@ Open `.env` in a text editor and fill in each value:
   - Option A (public domain): `AUTH_URL=https://crm.yourcompany.com` and `DOMAIN=crm.yourcompany.com`.
   - Option B (LAN-only): `AUTH_URL=https://192.168.1.10` (or your internal hostname) and `DOMAIN=192.168.1.10` (must match exactly).
 - **`DB_PORT`** — you can leave this commented out unless port 5432 on the server is already in use by something else. It only controls whether Postgres is reachable from the host machine directly (useful for running backup commands or connecting a DB client); the `app` container always reaches `db` over Docker's internal network regardless of this setting.
+- **`TZ`** — leave as `Asia/Dhaka` (the default) unless you're deploying for a different timezone. This sets the `app` container's runtime timezone, which the app relies on for computing "today" (follow-ups, report date ranges, default target month, etc.) — without it, the server defaults to UTC and "today" would be a day behind real Bangladesh-local time between midnight and 6 AM.
 
 If you're on **Option B (LAN-only)**, also open `Caddyfile` and uncomment the `tls internal` line inside the `{$DOMAIN} { ... }` block (remove the leading `#`). Leave it commented out for Option A.
 
