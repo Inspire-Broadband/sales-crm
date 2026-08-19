@@ -27,10 +27,19 @@ const RESULT_COLUMNS = [
  * single search box (`renderSearch()`, `reference/inspire-broadband-crm.html`
  * ~line 1484) rather than separate Lead-search / Customer-search pages.
  *
- * The "দেখুন" link on each row is gated by that entity's own `view`
- * permission rather than by `Feature.SEARCH`: a role can legitimately be
- * allowed to search while being denied one of the two record types, and
- * the query layer already scopes results the same way.
+ * A role can legitimately be allowed to search while being denied one of
+ * the two record types — `canOpenLeads`/`canOpenCustomers` (that entity's
+ * own `view` permission) gate not just the "দেখুন" link but the entire
+ * result set for that entity: the Lead section is skipped outright when
+ * `!canOpenLeads`, and likewise for Customers. A role holding only
+ * `SEARCH.view` (e.g. a hypothetical "search-only receptionist" custom
+ * role — the three seeded default roles never hit this gap, since they
+ * always grant SEARCH together with LEADS/CUSTOMERS or neither, but custom
+ * roles are a shipped feature with all-off defaults) must not see result
+ * ROWS — name, phone, area, salesperson, status — for a record type it
+ * can't otherwise view, even with the "দেখুন" link hidden. Matches
+ * `@/lib/backup/json.ts`'s established standard of picking the strictly
+ * narrower permission gate for exactly this kind of reasoning.
  */
 export default async function SearchPage({
   searchParams,
@@ -46,8 +55,12 @@ export default async function SearchPage({
 
   const { q } = await searchParams;
   const query = (q ?? "").trim();
-  const { leads, customers } = await searchScoped(ctx, query);
+  const { leads, customers } = await searchScoped(ctx, query, {
+    includeLeads: canOpenLeads,
+    includeCustomers: canOpenCustomers,
+  });
   const hasResults = leads.length > 0 || customers.length > 0;
+  const someSectionSuppressed = query !== "" && (!canOpenLeads || !canOpenCustomers);
 
   const leadRows: DataTableRow[] = leads.map((lead) => ({
     id: lead.id,
@@ -150,10 +163,23 @@ export default async function SearchPage({
         <div className="rounded border border-line bg-card">
           <EmptyState>
             কোনো ফলাফল পাওয়া যায়নি — অন্য নাম, নম্বর বা এলাকা দিয়ে চেষ্টা করুন
+            {someSectionSuppressed ? (
+              <>
+                <br />
+                আপনার Role-এ Lead/Customer দেখার অনুমতি নেই বলে সেই অংশ এখানে দেখানো হচ্ছে না।
+              </>
+            ) : null}
           </EmptyState>
         </div>
       ) : (
         <div className="flex flex-col gap-6">
+          {someSectionSuppressed ? (
+            <p className="text-xs text-muted">
+              আপনার Role-এ শুধুমাত্র {canOpenLeads ? "Lead" : "Customer"} দেখার অনুমতি আছে —{" "}
+              {canOpenLeads ? "Customer" : "Lead"} ফলাফল এখানে দেখানো হচ্ছে না।
+            </p>
+          ) : null}
+
           {leads.length > 0 ? (
             <section className="flex flex-col gap-3">
               <h2 className="text-base font-semibold text-ink">Leads ({leads.length})</h2>

@@ -34,6 +34,13 @@ function searchCustomers(ctx: UserContext, query: string) {
   });
 }
 
+export interface SearchScopedOptions {
+  /** Fetch matching Leads at all. Defaults to `true`. */
+  includeLeads?: boolean;
+  /** Fetch matching Customers at all. Defaults to `true`. */
+  includeCustomers?: boolean;
+}
+
 /**
  * Global search across `Lead.name/phone/area` and `Customer.name/phone/area`
  * — the server-side, cross-model counterpart of the prototype's
@@ -46,19 +53,32 @@ function searchCustomers(ctx: UserContext, query: string) {
  * (`getScopedWhere(ctx)`): a linked Sales Agent's search only ever matches
  * their own rows, never another agent's.
  *
+ * `includeLeads`/`includeCustomers` (default both `true`) let a caller omit
+ * an entire result set rather than fetch-then-discard — the Search page
+ * (`app/(protected)/search/page.tsx`) passes `false` for whichever of
+ * `LEADS.view`/`CUSTOMERS.view` the current role lacks, so a role holding
+ * only `SEARCH.view` (a shipped, supported combination for a custom role)
+ * never has that entity's rows leave the database, not merely hidden from
+ * the rendered page.
+ *
  * An empty/whitespace-only `query` returns empty result sets without
  * touching the database — matches the prototype's `q ? ... : []`, and
  * avoids a `contains: ""` filter, which would otherwise match every row.
  */
-export async function searchScoped(ctx: UserContext, query: string): Promise<ScopedSearchResults> {
+export async function searchScoped(
+  ctx: UserContext,
+  query: string,
+  options: SearchScopedOptions = {},
+): Promise<ScopedSearchResults> {
+  const { includeLeads = true, includeCustomers = true } = options;
   const trimmed = query.trim();
   if (!trimmed) {
     return { leads: [], customers: [] };
   }
 
   const [leads, customers] = await Promise.all([
-    searchLeads(ctx, trimmed),
-    searchCustomers(ctx, trimmed),
+    includeLeads ? searchLeads(ctx, trimmed) : Promise.resolve([]),
+    includeCustomers ? searchCustomers(ctx, trimmed) : Promise.resolve([]),
   ]);
 
   return { leads, customers };
