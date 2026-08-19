@@ -2,11 +2,21 @@
 // unlike Next.js dev/build, doesn't load `.env` on its own — mirrors
 // `src/lib/scope.integration.test.ts`'s same import for the same reason.
 import "dotenv/config";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { Feature } from "../src/generated/prisma/enums";
 import { prisma } from "../src/lib/prisma";
 import { ROLE_NAMES } from "./seed-data";
-import { seedRolesAndPermissions } from "./seed";
+import { prisma as seedPrisma, seedRolesAndPermissions } from "./seed";
+
+// Importing `./seed` constructs its own module-scoped `PrismaClient`
+// (separate from `../src/lib/prisma`'s app singleton, since `seed.ts` runs
+// outside the Next.js app and can't rely on that singleton's `globalThis`
+// caching). Nothing in this test file ever calls the real seed entry point
+// (`prisma/seed-entry.ts`) that normally `$disconnect()`s it, so without
+// this the test run leaks one `pg` connection pool per invocation.
+afterAll(async () => {
+  await seedPrisma.$disconnect();
+});
 
 /**
  * Final-review Critical finding: `docker-entrypoint.sh` runs `prisma db

@@ -1,5 +1,4 @@
 import "dotenv/config";
-import { pathToFileURL } from "node:url";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 import { PrismaClient } from "../src/generated/prisma/client";
@@ -9,16 +8,21 @@ const ADMIN_SEED_PASSWORD = "admin123";
 const BCRYPT_SALT_ROUNDS = 10;
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL! });
-const prisma = new PrismaClient({ adapter });
+/**
+ * Exported so `prisma/seed-entry.ts` (the actual `tsx`-invoked entry point
+ * — see `prisma.config.ts`'s `seed` command) can `$disconnect()` this
+ * client after `main()` finishes. Also picked up by `seed.integration.test.ts`
+ * for the same connection lifecycle, via that file's own `afterAll`.
+ */
+export const prisma = new PrismaClient({ adapter });
 
 /**
  * Exported (alongside `seedAdminUser` below) so `seed.integration.test.ts`
  * can call the exact function `docker-entrypoint.sh` runs on every
  * container start/restart, rather than re-implementing the upsert pattern
  * separately and risking the test drifting from what's actually shipped.
- * Safe to import: the `main()` invocation at the bottom of this file is
- * guarded to only run when this file is executed directly (`tsx
- * prisma/seed.ts`), not merely imported.
+ * Safe to import: this file has no top-level side effects that invoke
+ * `main()` — see `prisma/seed-entry.ts` for that.
  */
 export async function seedRolesAndPermissions() {
   const roleDefinitions = buildRoleDefinitions();
@@ -91,7 +95,23 @@ export async function seedAdminUser() {
   console.log(`  User "${user.username}" (role: ${ROLE_NAMES.ADMIN})`);
 }
 
-async function main() {
+/**
+ * The actual seed sequence. Exported — not invoked from this file — and
+ * run only by `prisma/seed-entry.ts`, the file `prisma.config.ts`'s `seed`
+ * command actually points `tsx` at. Keeping this module free of any
+ * "am I the main module?" self-detection avoids a real failure mode a
+ * prior version of this file had: `import.meta.url === pathToFileURL(
+ * process.argv[1]).href` looks robust, but `pathToFileURL` only calls
+ * `path.resolve` — it does NOT resolve symlinks — while `import.meta.url`
+ * reflects the fully symlink-resolved path Node actually loaded. Any
+ * invocation reached through a symlinked path (a dev checkout under a
+ * symlinked directory, an npm/tool wrapper symlinking into
+ * `node_modules/.bin`, etc.) would silently fail the comparison, skip
+ * `main()`, and exit 0 having done nothing — no error, nothing seeded. A
+ * separate, side-effect-free entry point removes the need for that
+ * detection entirely.
+ */
+export async function main() {
   console.log("Seeding roles and permissions...");
   await seedRolesAndPermissions();
 
@@ -99,27 +119,4 @@ async function main() {
   await seedAdminUser();
 
   console.log("Seed complete.");
-}
-
-// Only run the seed script's side effects (and disconnect its own Prisma
-// client) when this file is executed directly (`tsx prisma/seed.ts`, which
-// is how both `docker-entrypoint.sh` and `npx prisma db seed` invoke it) —
-// not when it's merely imported, e.g. by `seed.integration.test.ts` to
-// reuse `seedRolesAndPermissions`/`seedAdminUser` against a real database.
-// `process.argv[1]` may be relative or missing its `file://` scheme (and,
-// on macOS, may traverse a `/tmp` -> `/private/tmp`-style symlink
-// differently than `import.meta.url`'s resolved path does) — routing it
-// through `pathToFileURL` normalizes both sides the same way before
-// comparing, which a plain string-template comparison does not.
-const isMainModule =
-  !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isMainModule) {
-  main()
-    .catch((error) => {
-      console.error(error);
-      process.exitCode = 1;
-    })
-    .finally(async () => {
-      await prisma.$disconnect();
-    });
 }
