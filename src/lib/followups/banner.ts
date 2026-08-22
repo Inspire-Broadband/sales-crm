@@ -54,3 +54,20 @@ export function splitTodayBanner<T extends { daysLeft: number; calledOn: Date | 
   const pendingToday = dueToday.filter((row) => !isCalledOn(row.calledOn, todayIso));
   return { dueToday, pendingToday, calledToday };
 }
+
+/**
+ * Whether a Follow-ups row has already been handled for its CURRENT
+ * cycle — the merged Call button's green/"already called" state. `calledOn`
+ * is only ever set by `rescheduleFollowUp`
+ * (`src/app/(protected)/followups/actions.ts`), at the exact same moment
+ * `followUpDate` is pushed forward — so "calledOn is set, and the new
+ * followUpDate hasn't arrived yet" is exactly "handled for this cycle,
+ * nothing to do until it's due again". Deliberately `daysLeft > 0`, not
+ * `>= 0`: the moment a row's `daysLeft` reaches 0 (due today) or goes
+ * negative (overdue), it needs another call regardless of the old
+ * `calledOn` value, so the button must stop being green right at the due
+ * date, not linger through it.
+ */
+export function isFollowUpHandled(calledOn: Date | string | null, daysLeft: number): boolean {
+  return calledOn !== null && daysLeft > 0;
+}

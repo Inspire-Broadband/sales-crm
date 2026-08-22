@@ -6,12 +6,11 @@ import { KpiCard } from "@/components/ui/kpi-card";
 import { Callout, PageHeader, PageShell } from "@/components/ui/layout";
 import { LeadStatusBadge } from "@/components/ui/status-badge";
 import { formatDate, todayAsDateInputValue, toDateInputValue } from "@/lib/format";
-import { isCalledOn, splitTodayBanner } from "@/lib/followups/banner";
+import { isCalledOn, isFollowUpHandled, splitTodayBanner } from "@/lib/followups/banner";
 import { listScopedFollowUps, type ScopedFollowUpRow } from "@/lib/followups/queries";
 import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
-import { CallDoneButton } from "./call-done-button";
-import { RescheduleButton } from "./reschedule-dialog";
+import { CallButton } from "./call-button";
 
 /**
  * "Time left" badge — server-side analog of the prototype's `followTag()`
@@ -40,8 +39,9 @@ export default async function FollowUpsPage() {
   if (!ctx) redirect("/login");
   requirePermissionOrRedirect(ctx, Feature.FOLLOWUP, "view");
 
-  // Marking a call done and rescheduling both write to the Lead, so both
-  // are hidden without FOLLOWUP write rather than left to fail on submit.
+  // Confirming a call (via the reschedule form) writes to the Lead, so the
+  // Call button is hidden without FOLLOWUP write rather than left to fail
+  // on submit.
   const canWrite = hasPermission(ctx, Feature.FOLLOWUP, "write");
 
   const today = todayAsDateInputValue();
@@ -66,9 +66,10 @@ export default async function FollowUpsPage() {
   ];
 
   const tableRows: DataTableRow[] = rows.map((row) => {
-    // Whether THIS row's calledOn is today — independent of its daysLeft,
-    // matching the prototype's per-row `isDoneToday` (used for the call
-    // button's styling on every row, not just ones due today).
+    // Whether THIS row's calledOn is today — independent of its daysLeft.
+    // Only drives the "Time left" column's today-specific badge below; the
+    // Call button's own green state uses the broader isFollowUpHandled
+    // (handled until the follow-up date arrives, not just for today).
     const isDoneToday = isCalledOn(row.calledOn, today);
     return {
       id: row.id,
@@ -125,12 +126,13 @@ export default async function FollowUpsPage() {
         ...(canWrite
           ? [
               <div key="act" className="flex items-center justify-end gap-1.5">
-                <CallDoneButton id={row.id} isDoneToday={isDoneToday} />
-                <RescheduleButton
+                <CallButton
                   leadId={row.id}
                   leadName={row.name}
+                  phone={row.phone}
                   currentFollowUpDate={row.followUpDate as Date}
                   history={row.followUpHistory}
+                  handled={isFollowUpHandled(row.calledOn, row.daysLeft)}
                 />
               </div>,
             ]

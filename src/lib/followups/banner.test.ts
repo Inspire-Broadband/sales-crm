@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitTodayBanner } from "./banner";
+import { isFollowUpHandled, splitTodayBanner } from "./banner";
 import { todayAsDateInputValue } from "@/lib/format";
 
 const TODAY = "2026-08-18";
@@ -68,5 +68,30 @@ describe("splitTodayBanner", () => {
     const rows: Row[] = [{ id: "l1", daysLeft: 0, calledOn: todayIso }];
     const { calledToday } = splitTodayBanner(rows);
     expect(calledToday.map((r) => r.id)).toEqual(["l1"]);
+  });
+});
+
+describe("isFollowUpHandled", () => {
+  it("is false when calledOn is null, regardless of daysLeft", () => {
+    expect(isFollowUpHandled(null, 5)).toBe(false);
+    expect(isFollowUpHandled(null, 0)).toBe(false);
+    expect(isFollowUpHandled(null, -3)).toBe(false);
+  });
+
+  it("is true when calledOn is set and the follow-up date is still in the future", () => {
+    expect(isFollowUpHandled(TODAY, 1)).toBe(true);
+    expect(isFollowUpHandled(TODAY, 7)).toBe(true);
+  });
+
+  it("stops being true the moment the follow-up date is due today, even though calledOn is still set", () => {
+    expect(isFollowUpHandled(TODAY, 0)).toBe(false);
+  });
+
+  it("is false once the follow-up date is overdue, even though calledOn is still set", () => {
+    expect(isFollowUpHandled(TODAY, -1)).toBe(false);
+  });
+
+  it("accepts calledOn as a Date object, not just a string", () => {
+    expect(isFollowUpHandled(new Date(`${TODAY}T00:00:00.000Z`), 2)).toBe(true);
   });
 });

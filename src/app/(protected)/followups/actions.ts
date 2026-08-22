@@ -23,56 +23,6 @@ function fieldErrorsOf(error: {
 }
 
 /**
- * "Call done" toggle — sets `Lead.calledOn` to today, or clears it back to
- * `null` if it was already today. Mirrors the prototype's
- * `toggleCallDone()` (`reference/inspire-broadband-crm.html`, ~line 1108):
- *
- * ```js
- * const today = todayStr();
- * lead.calledOn = (lead.calledOn === today) ? '' : today;
- * ```
- *
- * A toggle (not a one-way "mark done") so an accidental click can be
- * undone without going through the Reschedule modal.
- *
- * Scoped the same way as every other Lead write in this app: the lookup
- * and the update both apply `getScopedWhere(ctx)`, so a linked Sales
- * Agent can neither read nor flip another agent's `calledOn`.
- */
-export async function toggleCallDone(id: string): Promise<void> {
-  const ctx = await getCurrentUserContext();
-  if (!ctx) redirect("/login");
-
-  try {
-    requirePermission(ctx, Feature.FOLLOWUP, "write");
-  } catch (error) {
-    if (error instanceof ForbiddenError) return;
-    throw error;
-  }
-
-  const lead = await prisma.lead.findFirst({
-    where: { id, ...getScopedWhere(ctx) },
-    select: { calledOn: true },
-  });
-  if (!lead) {
-    // Out of scope / doesn't exist — silent no-op, same "not found vs.
-    // out of scope look identical" contract as deleteLead.
-    return;
-  }
-
-  const today = todayAsDateInputValue();
-  const calledOnIso = lead.calledOn?.toISOString().slice(0, 10);
-  const nextCalledOn = calledOnIso === today ? null : new Date(`${today}T00:00:00.000Z`);
-
-  await prisma.lead.updateMany({
-    where: { id, ...getScopedWhere(ctx) },
-    data: { calledOn: nextCalledOn },
-  });
-
-  revalidatePath("/followups");
-}
-
-/**
  * Reschedule: updates `Lead.followUpDate` to a new date and appends a
  * `FollowUpEvent` row rather than overwriting history — mirrors the
  * prototype's `saveReschedule()` (`reference/inspire-broadband-crm.html`,

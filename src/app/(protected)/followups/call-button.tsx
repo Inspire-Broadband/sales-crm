@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
-import { RescheduleIcon } from "@/components/ui/icons";
+import { CallIcon, CheckIcon } from "@/components/ui/icons";
 import { Callout } from "@/components/ui/layout";
 import { Modal, ModalCancelButton } from "@/components/ui/modal";
+import { cn } from "@/components/ui/cn";
 import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
 import { rescheduleFollowUp } from "./actions";
 import { INITIAL_RESCHEDULE_FORM_STATE } from "./followup-form-state";
@@ -16,54 +17,77 @@ interface HistoryEntry {
   note: string | null;
 }
 
-interface RescheduleButtonProps {
+interface CallButtonProps {
   leadId: string;
   leadName: string;
+  phone: string;
   currentFollowUpDate: Date;
   history: HistoryEntry[];
+  /**
+   * Green/"already handled" state — `isFollowUpHandled(row.calledOn,
+   * row.daysLeft)` (`@/lib/followups/banner`), computed by the caller from
+   * data this component doesn't otherwise need. True from the moment a
+   * call is confirmed (the Reschedule form below is submitted) until the
+   * new follow-up date is actually due.
+   */
+  handled: boolean;
 }
 
 /**
- * "Reschedule" control for a Follow-ups row
- * (`src/app/(protected)/followups/page.tsx`) — mirrors the prototype's
- * `rescheduleModal()`/`saveReschedule()`
- * (`reference/inspire-broadband-crm.html`, ~line 2413): current date shown
- * read-only, a new date + optional note, and the full history list.
+ * The single Follow-ups row action: previously two separate controls (a
+ * "Call done" toggle and a "Reschedule" button) merged into one, per
+ * product request — there is no standalone way to mark a call done anymore.
+ * Submitting the Reschedule form below IS what confirms the call happened
+ * (it sets `Lead.calledOn` as a side effect, see `rescheduleFollowUp` in
+ * `./actions.ts`); closing the dialog without submitting records nothing,
+ * exactly as if the call never happened.
  *
- * Task 13 moved it onto the shared Radix-backed `Modal`, so it now traps
- * focus, closes on Escape, and returns focus to this trigger — the
- * hand-rolled `fixed inset-0` version it replaces did none of that.
+ * Clicking the button does two things at once, in a single click:
+ *   1. Navigates the `tel:` href, which the browser/OS intercepts as a
+ *      request to open the phone dialer (on mobile) or an "open with…"
+ *      prompt (on desktop) — it does not actually leave this page, so the
+ *      React tree stays mounted.
+ *   2. Opens the reschedule dialog via `onClick`, same click.
+ * A web app has no reliable way to detect when a phone call actually ends,
+ * so there is no "dial, wait, then show the form" sequencing — both start
+ * together, and the form simply sits open, ready for whenever the agent
+ * gets back to it.
  *
- * The dialog body is only mounted while `open`, so each open gets a fresh
- * `useActionState` — that's what lets the `success` `useEffect` below close
- * it reliably on a *second* successful submit in a row without extra
- * bookkeeping: a freshly-mounted form always starts at
- * `INITIAL_RESCHEDULE_FORM_STATE.success === false`, so the flip to `true`
- * always fires the effect once, every time.
+ * Rendered as a real `<a href="tel:…">` (not the `Button` component, which
+ * only renders a `<button>`) so it's a genuine tel: link — reachable via
+ * keyboard/screen reader as a link, not just a click target — using the
+ * same `buttonClasses()` the `Button`/`ButtonLink` components share.
  */
-export function RescheduleButton({
+export function CallButton({
   leadId,
   leadName,
+  phone,
   currentFollowUpDate,
   history,
-}: RescheduleButtonProps) {
+  handled,
+}: CallButtonProps) {
   const [open, setOpen] = useState(false);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = useRef<HTMLAnchorElement>(null);
 
-  /**
-   * Radix restores focus to the trigger when its `Dialog.Root` closes — but
-   * here the whole `RescheduleDialog` (Root included) unmounts in the same
-   * commit, so that restore never runs and focus falls back to `<body>`.
-   * Verified in the browser before this was added: pressing Escape left
-   * `document.activeElement === document.body`, which drops a keyboard user
-   * back to the top of the page instead of the row they were working on.
-   */
   return (
     <>
-      <Button ref={triggerRef} variant="secondary" size="sm" onClick={() => setOpen(true)}>
-        <RescheduleIcon />
-        রিশিডিউল
-      </Button>
+      <a
+        ref={triggerRef}
+        href={`tel:${phone}`}
+        onClick={() => setOpen(true)}
+        className={cn(
+          buttonClasses("secondary", "sm"),
+          handled && "border-green bg-green-tint text-ink hover:bg-green-tint",
+        )}
+        title={
+          handled
+            ? "এই follow-up-এর জন্য কল করা হয়ে গেছে — পরের তারিখের আগে আবার কল করতে চাইলে ক্লিক করুন"
+            : "কল করুন — ডায়ালার খুলবে এবং reschedule ফর্মও দেখা যাবে"
+        }
+      >
+        {handled ? <CheckIcon /> : <CallIcon />}
+        {handled ? "কল হয়েছে" : "কল করুন"}
+      </a>
       {open ? (
         <RescheduleDialog
           leadId={leadId}
@@ -86,7 +110,7 @@ function RescheduleDialog({
   currentFollowUpDate,
   history,
   onClose,
-}: RescheduleButtonProps & { onClose: () => void }) {
+}: Omit<CallButtonProps, "phone" | "handled"> & { onClose: () => void }) {
   const actionWithId = rescheduleFollowUp.bind(null, leadId);
   const [state, formAction, isPending] = useActionState(
     actionWithId,
@@ -106,7 +130,7 @@ function RescheduleDialog({
         if (!next) onClose();
       }}
       title={`Follow-up reschedule — ${leadName}`}
-      description="কাস্টমার নতুন date দিলে এখানে entry করুন, পুরনো তারিখ history-তে থেকে যাবে"
+      description="কল শেষে কাস্টমার নতুন date দিলে এখানে entry করুন — এটা submit করলেই কল সম্পন্ন হিসেবে গণ্য হবে; ফর্ম পূরণ না করলে কল হয়নি বলে ধরা হবে। পুরনো তারিখ history-তে থেকে যাবে।"
       formAction={formAction}
       footer={
         <>

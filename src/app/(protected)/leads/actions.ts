@@ -126,7 +126,10 @@ export async function createLead(
  * — run inside the same `prisma.$transaction` as the lead update itself, so
  * the conversion's check-then-create can't observe a lead update that later
  * rolls back, and so its own race-closing behavior (see that function's
- * doc comment) applies atomically alongside the update.
+ * doc comment) applies atomically alongside the update. A save that leaves
+ * the lead's status as `WON` redirects to `/customers` instead of `/leads`
+ * on success, so the agent lands on the record the conversion (or an
+ * earlier one) produced.
  */
 export async function updateLead(
   id: string,
@@ -218,7 +221,12 @@ export async function updateLead(
 
   revalidatePath("/leads");
   if (data.status === LeadStatus.WON) {
+    // A Won save always has a corresponding Customer by this point (either
+    // just created by convertLeadToCustomerIfWon above, or already existed
+    // from a prior save) — land the agent there instead of back on the
+    // Leads list, per product request.
     revalidatePath("/customers");
+    redirect("/customers");
   }
   redirect("/leads");
 }
