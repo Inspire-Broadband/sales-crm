@@ -131,6 +131,7 @@ export default async function FollowUpsPage() {
                   leadName={row.name}
                   phone={row.phone}
                   currentFollowUpDate={row.followUpDate as Date}
+                  currentStatus={row.status}
                   history={row.followUpHistory}
                   handled={isFollowUpHandled(row.calledOn, row.daysLeft)}
                 />

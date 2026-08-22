@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CALL_OUTCOME_STATUSES } from "@/lib/followups/resolve-call-status";
 
 /**
  * `FormData.get(...)` yields `string | null`; a blank input yields `""` or
@@ -14,15 +15,27 @@ function emptyToUndefined(value: unknown): unknown {
 }
 
 /**
- * Zod schema for the Follow-ups "Reschedule" modal
- * (`src/app/(protected)/followups/reschedule-dialog.tsx`) — the
- * server-enforced counterpart of the prototype's `saveReschedule()`
+ * Zod schema for the Follow-ups "Call" modal
+ * (`src/app/(protected)/followups/call-button.tsx`) — the server-enforced
+ * counterpart of the prototype's `saveReschedule()`
  * (`reference/inspire-broadband-crm.html`, ~line 2705), which just
  * `alert()`s if `f-newfollowup` is blank.
+ *
+ * `status` lets an agent optionally record the outcome of the call — only
+ * `CALL_OUTCOME_STATUSES` (Interested/Negotiation/Won/Lost) are valid; New
+ * and Contacted are excluded on purpose (system-managed, see
+ * `resolveCallStatus`), so the `<select>` offers a blank "no change" option
+ * too, which arrives here as an empty string and is treated as "not
+ * provided" — same as `note`, `resolveCallStatus` decides the actual status
+ * from there.
  */
 export const rescheduleFollowUpSchema = z.object({
   followUpDate: z.preprocess(emptyToUndefined, z.coerce.date("নতুন follow-up date দিন")),
   note: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+  status: z.preprocess(
+    emptyToUndefined,
+    z.enum(CALL_OUTCOME_STATUSES, { error: "সঠিক Status বাছাই করুন" }).optional(),
+  ),
 });
 
 export type RescheduleFollowUpInput = z.input<typeof rescheduleFollowUpSchema>;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import type { LeadStatus } from "@/generated/prisma/enums";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, inputClass } from "@/components/ui/field";
 import { CallIcon, CheckIcon } from "@/components/ui/icons";
@@ -8,6 +9,8 @@ import { Callout } from "@/components/ui/layout";
 import { Modal, ModalCancelButton } from "@/components/ui/modal";
 import { cn } from "@/components/ui/cn";
 import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
+import { LEAD_STATUS_LABELS } from "@/lib/leads/constants";
+import { CALL_OUTCOME_STATUSES, isCallOutcomeStatus } from "@/lib/followups/resolve-call-status";
 import { rescheduleFollowUp } from "./actions";
 import { INITIAL_RESCHEDULE_FORM_STATE } from "./followup-form-state";
 
@@ -22,6 +25,7 @@ interface CallButtonProps {
   leadName: string;
   phone: string;
   currentFollowUpDate: Date;
+  currentStatus: LeadStatus;
   history: HistoryEntry[];
   /**
    * Green/"already handled" state — `isFollowUpHandled(row.calledOn,
@@ -63,6 +67,7 @@ export function CallButton({
   leadName,
   phone,
   currentFollowUpDate,
+  currentStatus,
   history,
   handled,
 }: CallButtonProps) {
@@ -93,6 +98,7 @@ export function CallButton({
           leadId={leadId}
           leadName={leadName}
           currentFollowUpDate={currentFollowUpDate}
+          currentStatus={currentStatus}
           history={history}
           onClose={() => {
             setOpen(false);
@@ -108,6 +114,7 @@ function RescheduleDialog({
   leadId,
   leadName,
   currentFollowUpDate,
+  currentStatus,
   history,
   onClose,
 }: Omit<CallButtonProps, "phone" | "handled"> & { onClose: () => void }) {
@@ -130,7 +137,9 @@ function RescheduleDialog({
         if (!next) onClose();
       }}
       title={`Follow-up reschedule — ${leadName}`}
-      description="কল শেষে কাস্টমার নতুন date দিলে এখানে entry করুন — এটা submit করলেই কল সম্পন্ন হিসেবে গণ্য হবে; ফর্ম পূরণ না করলে কল হয়নি বলে ধরা হবে। পুরনো তারিখ history-তে থেকে যাবে।"
+      description={
+        'কল শেষে কাস্টমার নতুন date ও Status দিলে এখানে entry করুন — এটা submit করলেই কল সম্পন্ন হিসেবে গণ্য হবে; ফর্ম পূরণ না করলে কল হয়নি বলে ধরা হবে। Status "Won" করলে Customers পাতায় নিয়ে যাবে। পুরনো তারিখ history-তে থেকে যাবে।'
+      }
       formAction={formAction}
       footer={
         <>
@@ -143,6 +152,27 @@ function RescheduleDialog({
     >
       <Field label="বর্তমান follow-up date">
         <input value={toDateInputValue(currentFollowUpDate)} disabled className={inputClass} />
+      </Field>
+
+      <Field
+        label="Status (কলের ফলাফল)"
+        htmlFor="status"
+        hint='"New" ও "Contacted" এখানে বাছাই করা যায় না — সিস্টেম নিজে থেকেই ঠিক করে (প্রথম কলে "New" থেকে "Contacted" হয়ে যায়)। এই লিডের ক্ষেত্রে কল করার সুনির্দিষ্ট ফলাফল থাকলে বেছে নিন, নাহলে অপরিবর্তিত রাখুন।'
+        error={state.fieldErrors.status}
+      >
+        <select
+          id="status"
+          name="status"
+          defaultValue={isCallOutcomeStatus(currentStatus) ? currentStatus : ""}
+          className={inputClass}
+        >
+          <option value="">— অপরিবর্তিত রাখুন —</option>
+          {CALL_OUTCOME_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {LEAD_STATUS_LABELS[status]}
+            </option>
+          ))}
+        </select>
       </Field>
 
       <Field
