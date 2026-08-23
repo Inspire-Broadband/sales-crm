@@ -4,7 +4,6 @@
 // before. Mirrors `prisma/seed.ts`'s own `import "dotenv/config"`.
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LeadSource } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { getScopedWhere } from "@/lib/scope";
 import { contextForRole, ROLE_NAMES } from "@/lib/test-helpers/user-context";
@@ -46,7 +45,7 @@ describe("getScopedWhere + a real Prisma query (multi-salesperson scoping)", () 
         data: {
           name: "Task10 IT — A Lead 1",
           phone: "01900000101",
-          source: LeadSource.OTHER,
+          source: "Other",
           salesPersonId: salesPersonA.id,
           entryDate: today,
         },
@@ -55,7 +54,7 @@ describe("getScopedWhere + a real Prisma query (multi-salesperson scoping)", () 
         data: {
           name: "Task10 IT — A Lead 2",
           phone: "01900000102",
-          source: LeadSource.OTHER,
+          source: "Other",
           salesPersonId: salesPersonA.id,
           entryDate: today,
         },
@@ -64,7 +63,7 @@ describe("getScopedWhere + a real Prisma query (multi-salesperson scoping)", () 
         data: {
           name: "Task10 IT — B Lead 1",
           phone: "01900000201",
-          source: LeadSource.OTHER,
+          source: "Other",
           salesPersonId: salesPersonB.id,
           entryDate: today,
         },
@@ -73,7 +72,7 @@ describe("getScopedWhere + a real Prisma query (multi-salesperson scoping)", () 
         data: {
           name: "Task10 IT — B Lead 2",
           phone: "01900000202",
-          source: LeadSource.OTHER,
+          source: "Other",
           salesPersonId: salesPersonB.id,
           entryDate: today,
         },

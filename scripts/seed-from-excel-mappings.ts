@@ -9,29 +9,33 @@
 import {
   ConnectionStatus,
   ConnectionType,
-  LeadSource,
   LeadStatus,
 } from "../src/generated/prisma/enums";
 
 /**
- * Explicit string -> LeadSource lookup table.
+ * Explicit string -> canonical Lead Source display-text lookup table.
  *
  * Keys are lowercased/trimmed exact strings as they appear in the
- * "Lead Source" column of the sample-data spreadsheet. This is an
- * explicit table (not a `.toUpperCase().replace()` transform) so every
- * mapping is reviewable and unknown inputs fail closed instead of
- * silently producing a wrong-but-plausible enum value.
+ * "Lead Source" column of the sample-data spreadsheet; values are the
+ * canonical display text the app stores directly on `Lead.source` (no
+ * longer a fixed enum — see `@/lib/leads/constants.ts`'s doc comment; the
+ * canonical values here match `prisma/seed.ts`'s `DEFAULT_LEAD_SOURCES`,
+ * which is what a fresh database's `LeadSource` reference list starts
+ * with). This is an explicit table (not a `.toUpperCase().replace()`
+ * transform) so every mapping is reviewable and unknown inputs fail closed
+ * (the row is skipped, see `scripts/seed-from-excel.ts`) instead of
+ * silently creating a new, inconsistently-spelled source.
  */
-export const LEAD_SOURCE_MAP: Record<string, LeadSource> = {
-  facebook: LeadSource.FACEBOOK,
-  referral: LeadSource.REFERRAL,
-  "walk-in": LeadSource.WALK_IN,
-  "walk in": LeadSource.WALK_IN,
-  "phone call": LeadSource.PHONE_CALL,
-  website: LeadSource.WEBSITE,
-  visit: LeadSource.VISIT,
-  "sales booth": LeadSource.SALES_BOOTH,
-  other: LeadSource.OTHER,
+export const LEAD_SOURCE_MAP: Record<string, string> = {
+  facebook: "Facebook",
+  referral: "Referral",
+  "walk-in": "Walk-in",
+  "walk in": "Walk-in",
+  "phone call": "Phone Call",
+  website: "Website",
+  visit: "Visit",
+  "sales booth": "Sales Booth",
+  other: "Other",
 };
 
 /** Explicit string -> LeadStatus lookup table (see LEAD_SOURCE_MAP doc). */
@@ -63,8 +67,8 @@ function normalize(raw: unknown): string | undefined {
   return trimmed.length > 0 ? trimmed.toLowerCase() : undefined;
 }
 
-/** Maps a raw "Lead Source" cell value to a LeadSource, or undefined if unrecognized. */
-export function mapLeadSource(raw: unknown): LeadSource | undefined {
+/** Maps a raw "Lead Source" cell value to a canonical display-text source, or undefined if unrecognized. */
+export function mapLeadSource(raw: unknown): string | undefined {
   const key = normalize(raw);
   return key === undefined ? undefined : LEAD_SOURCE_MAP[key];
 }

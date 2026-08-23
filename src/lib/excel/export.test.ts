@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  ConnectionStatus,
-  LeadSource,
-  LeadStatus,
-} from "@/generated/prisma/enums";
+import { ConnectionStatus, LeadStatus } from "@/generated/prisma/enums";
 import {
   customerToSheetRow,
   leadToSheetRow,
@@ -19,7 +15,7 @@ describe("leadToSheetRow", () => {
     phone: "01712345678",
     area: "Gulshan",
     package: "20 Mbps",
-    source: LeadSource.WALK_IN,
+    source: "Walk-in",
     salesPerson: { name: "Rahim" },
     status: LeadStatus.WON,
     followUpDate: new Date("2026-08-20T00:00:00.000Z"),

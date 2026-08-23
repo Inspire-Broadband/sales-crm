@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { listPackageNames } from "@/lib/admin/areas/queries";
 import { getScopedCustomerById } from "@/lib/customers/queries";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
@@ -23,9 +24,10 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
   requirePermissionOrRedirect(ctx, Feature.CUSTOMERS, "write");
 
   const { id } = await params;
-  const [customer, salesPeople] = await Promise.all([
+  const [customer, salesPeople, packages] = await Promise.all([
     getScopedCustomerById(ctx, id),
     listScopedSalesPeople(ctx),
+    listPackageNames(),
   ]);
 
   // Not found, or found but outside ctx's scope — getScopedCustomerById
@@ -43,6 +45,7 @@ export default async function EditCustomerPage({ params }: { params: Promise<{ i
         customer={customer}
         action={updateCustomerWithId}
         salesPeople={salesPeople}
+        packages={packages}
         submitLabel="আপডেট করুন"
       />
       <Link

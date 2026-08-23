@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ConnectionStatus,
   ConnectionType,
-  LeadSource,
   LeadStatus,
 } from "../src/generated/prisma/enums";
 import {
@@ -18,15 +17,15 @@ import {
 } from "./seed-from-excel-mappings";
 
 describe("mapLeadSource", () => {
-  const cases: [string, LeadSource][] = [
-    ["Facebook", LeadSource.FACEBOOK],
-    ["Referral", LeadSource.REFERRAL],
-    ["Walk-in", LeadSource.WALK_IN],
-    ["Phone Call", LeadSource.PHONE_CALL],
-    ["Website", LeadSource.WEBSITE],
-    ["Visit", LeadSource.VISIT],
-    ["Sales Booth", LeadSource.SALES_BOOTH],
-    ["Other", LeadSource.OTHER],
+  const cases: [string, string][] = [
+    ["Facebook", "Facebook"],
+    ["Referral", "Referral"],
+    ["Walk-in", "Walk-in"],
+    ["Phone Call", "Phone Call"],
+    ["Website", "Website"],
+    ["Visit", "Visit"],
+    ["Sales Booth", "Sales Booth"],
+    ["Other", "Other"],
   ];
 
   it.each(cases)("maps %s -> %s", (input, expected) => {
@@ -34,8 +33,8 @@ describe("mapLeadSource", () => {
   });
 
   it("is case-insensitive and trims whitespace", () => {
-    expect(mapLeadSource("  FACEBOOK  ")).toBe(LeadSource.FACEBOOK);
-    expect(mapLeadSource("sales booth")).toBe(LeadSource.SALES_BOOTH);
+    expect(mapLeadSource("  FACEBOOK  ")).toBe("Facebook");
+    expect(mapLeadSource("sales booth")).toBe("Sales Booth");
   });
 
   it("returns undefined for an unmapped value instead of throwing", () => {

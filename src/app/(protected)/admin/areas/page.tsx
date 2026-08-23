@@ -1,10 +1,24 @@
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/ui/layout";
-import { listAreas, listBoothLocations } from "@/lib/admin/areas/queries";
+import {
+  listAreas,
+  listBoothLocations,
+  listLeadSources,
+  listPackages,
+} from "@/lib/admin/areas/queries";
 import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
-import { addArea, addBoothLocation, deleteArea, deleteBoothLocation } from "./actions";
+import {
+  addArea,
+  addBoothLocation,
+  addLeadSource,
+  addPackage,
+  deleteArea,
+  deleteBoothLocation,
+  deleteLeadSource,
+  deletePackage,
+} from "./actions";
 import { AddReferenceItemForm } from "./add-reference-item-form";
 import { DeleteReferenceItemButton } from "./delete-reference-item-button";
 
@@ -30,13 +44,18 @@ export default async function AreasAdminPage() {
   const canWrite = hasPermission(ctx, Feature.ADMIN_USERS, "write");
   const canDelete = hasPermission(ctx, Feature.ADMIN_USERS, "delete");
 
-  const [areas, boothLocations] = await Promise.all([listAreas(), listBoothLocations()]);
+  const [areas, boothLocations, leadSources, packages] = await Promise.all([
+    listAreas(),
+    listBoothLocations(),
+    listLeadSources(),
+    listPackages(),
+  ]);
 
   return (
     <PageShell>
       <PageHeader
         title="Areas"
-        description="Lead ফর্মের Area ও Sales Booth Location suggestion-এ যা যা দেখাবে তা এখান থেকে ঠিক করুন"
+        description="Lead/Customer ফর্মের Area, Sales Booth Location, Lead source ও Package তালিকা এখান থেকে ঠিক করুন"
       />
 
       <div className="grid gap-5 md:grid-cols-2">
@@ -86,6 +105,63 @@ export default async function AreasAdminPage() {
                         name={booth.name}
                         action={deleteBoothLocation}
                         kind="Booth location"
+                      />
+                    ) : null}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        <Panel
+          title="Lead Source তালিকা"
+          description="Lead ফর্মের Lead source ড্রপডাউনে যা যা দেখাবে তা এখান থেকে ঠিক করুন"
+        >
+          <div className="flex flex-col gap-4">
+            {canWrite ? (
+              <AddReferenceItemForm action={addLeadSource} placeholder="যেমন: TikTok" />
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {leadSources.length === 0 ? (
+                <p className="text-sm text-muted">এখনও কোনো Lead source যোগ করা হয়নি</p>
+              ) : (
+                leadSources.map((source) => (
+                  <span key={source.id} className={chipClass}>
+                    {source.name}
+                    {canDelete ? (
+                      <DeleteReferenceItemButton
+                        id={source.id}
+                        name={source.name}
+                        action={deleteLeadSource}
+                        kind="Lead source"
+                      />
+                    ) : null}
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </Panel>
+
+        <Panel title="Package তালিকা" description="Lead/Customer ফর্মের Package suggestion-এ যা যা দেখাবে">
+          <div className="flex flex-col gap-4">
+            {canWrite ? (
+              <AddReferenceItemForm action={addPackage} placeholder="যেমন: 50 Mbps" />
+            ) : null}
+            <div className="flex flex-wrap gap-2">
+              {packages.length === 0 ? (
+                <p className="text-sm text-muted">এখনও কোনো Package যোগ করা হয়নি</p>
+              ) : (
+                packages.map((pkg) => (
+                  <span key={pkg.id} className={chipClass}>
+                    {pkg.name}
+                    {canDelete ? (
+                      <DeleteReferenceItemButton
+                        id={pkg.id}
+                        name={pkg.name}
+                        action={deletePackage}
+                        kind="Package"
                       />
                     ) : null}
                   </span>

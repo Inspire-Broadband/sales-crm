@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { ConnectionStatus, ConnectionType, Feature, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { ConnectionStatus, ConnectionType, Feature, LeadStatus } from "@/generated/prisma/enums";
 import { hashPassword } from "@/lib/auth/password";
 import { prisma } from "@/lib/prisma";
 
@@ -61,6 +61,16 @@ const boothLocationSchema = z.object({
   name: z.string(),
 });
 
+const leadSourceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
+const packageSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+
 const salesPersonSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -81,7 +91,7 @@ const leadSchema = z.object({
   phone: z.string(),
   area: z.string().nullable(),
   package: z.string().nullable(),
-  source: z.enum(LeadSource),
+  source: z.string(), // was a fixed enum; now free text (@/lib/leads/constants.ts's doc comment)
   boothLocation: z.string().nullable(),
   connectionType: z.enum(ConnectionType),
   salesPersonId: z.string().nullable(),
@@ -146,6 +156,8 @@ export const fullBackupSchema = z.object({
   permissions: z.array(permissionSchema),
   areas: z.array(areaSchema),
   boothLocations: z.array(boothLocationSchema),
+  leadSources: z.array(leadSourceSchema),
+  packages: z.array(packageSchema),
   salesPeople: z.array(salesPersonSchema),
   salesTargets: z.array(salesTargetSchema),
   leads: z.array(leadSchema),
@@ -160,6 +172,8 @@ type RoleRow = z.infer<typeof roleSchema>;
 type PermissionRow = z.infer<typeof permissionSchema>;
 type AreaRow = z.infer<typeof areaSchema>;
 type BoothLocationRow = z.infer<typeof boothLocationSchema>;
+type LeadSourceRow = z.infer<typeof leadSourceSchema>;
+type PackageRow = z.infer<typeof packageSchema>;
 type SalesPersonRow = z.infer<typeof salesPersonSchema>;
 type SalesTargetRow = z.infer<typeof salesTargetSchema>;
 type LeadRow = z.infer<typeof leadSchema>;
@@ -205,6 +219,16 @@ export interface BackupDb {
     findMany: () => Promise<BoothLocationRow[]>;
     deleteMany: (args: object) => Promise<unknown>;
     createMany: (args: { data: BoothLocationRow[] }) => Promise<unknown>;
+  };
+  leadSource: {
+    findMany: () => Promise<LeadSourceRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: LeadSourceRow[] }) => Promise<unknown>;
+  };
+  package: {
+    findMany: () => Promise<PackageRow[]>;
+    deleteMany: (args: object) => Promise<unknown>;
+    createMany: (args: { data: PackageRow[] }) => Promise<unknown>;
   };
   salesPerson: {
     findMany: () => Promise<SalesPersonRow[]>;
@@ -295,6 +319,8 @@ export async function exportFullBackup(db: BackupDb = defaultBackupDb): Promise<
     permissions,
     areas,
     boothLocations,
+    leadSources,
+    packages,
     salesPeople,
     salesTargets,
     leads,
@@ -306,6 +332,8 @@ export async function exportFullBackup(db: BackupDb = defaultBackupDb): Promise<
     db.permission.findMany(),
     db.area.findMany(),
     db.boothLocation.findMany(),
+    db.leadSource.findMany(),
+    db.package.findMany(),
     db.salesPerson.findMany(),
     db.salesTarget.findMany(),
     db.lead.findMany(),
@@ -331,6 +359,8 @@ export async function exportFullBackup(db: BackupDb = defaultBackupDb): Promise<
     permissions,
     areas,
     boothLocations,
+    leadSources,
+    packages,
     salesPeople,
     salesTargets,
     leads,
@@ -479,9 +509,11 @@ async function placeholderPasswordHash(): Promise<string> {
  * referential action:
  *
  * delete:  User → Customer → FollowUpEvent → Lead → SalesTarget →
- *          Permission → SalesPerson → Role → BoothLocation → Area
- * insert:  Role → Permission → Area → BoothLocation → SalesPerson →
- *          SalesTarget → Lead → FollowUpEvent → Customer → User
+ *          Permission → SalesPerson → Role → BoothLocation → Area →
+ *          Package → LeadSource
+ * insert:  Role → Permission → Area → BoothLocation → LeadSource →
+ *          Package → SalesPerson → SalesTarget → Lead → FollowUpEvent →
+ *          Customer → User
  *
  * `db` defaults to the real Prisma client; every production call site
  * calls `restoreFromBackup(json, { operatorUserId })` with no explicit
@@ -527,12 +559,16 @@ export async function restoreFromBackup(
         await tx.role.deleteMany({});
         await tx.boothLocation.deleteMany({});
         await tx.area.deleteMany({});
+        await tx.package.deleteMany({});
+        await tx.leadSource.deleteMany({});
 
         // --- reload: parents before children ------------------------------
         if (data.roles.length > 0) await tx.role.createMany({ data: data.roles });
         if (data.permissions.length > 0) await tx.permission.createMany({ data: data.permissions });
         if (data.areas.length > 0) await tx.area.createMany({ data: data.areas });
         if (data.boothLocations.length > 0) await tx.boothLocation.createMany({ data: data.boothLocations });
+        if (data.leadSources.length > 0) await tx.leadSource.createMany({ data: data.leadSources });
+        if (data.packages.length > 0) await tx.package.createMany({ data: data.packages });
         if (data.salesPeople.length > 0) await tx.salesPerson.createMany({ data: data.salesPeople });
         if (data.salesTargets.length > 0) await tx.salesTarget.createMany({ data: data.salesTargets });
         if (data.leads.length > 0) await tx.lead.createMany({ data: data.leads });

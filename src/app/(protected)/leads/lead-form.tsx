@@ -1,14 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import type { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import type { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
 import {
   CONNECTION_TYPE_LABELS,
   CONNECTION_TYPE_ORDER,
-  LEAD_SOURCE_LABELS,
-  LEAD_SOURCE_ORDER,
   LEAD_STATUS_LABELS,
   LEAD_STATUS_ORDER,
+  SALES_BOOTH_SOURCE_NAME,
 } from "@/lib/leads/constants";
 import { toDateInputValue, todayAsDateInputValue } from "@/lib/format";
 import { INITIAL_LEAD_FORM_STATE, type LeadFormState } from "./lead-form-state";
@@ -23,7 +22,7 @@ export interface LeadFormValues {
   phone: string;
   area: string | null;
   package: string | null;
-  source: LeadSource;
+  source: string;
   boothLocation: string | null;
   connectionType: ConnectionType;
   salesPersonId: string | null;
@@ -41,6 +40,10 @@ interface LeadFormProps {
   areas?: string[];
   /** `BoothLocation.name` rows, for the `boothLocation` field's `<datalist>` suggestions. */
   boothLocations?: string[];
+  /** `LeadSource.name` rows, for the `source` `<select>`'s options — admin-editable, see `@/lib/leads/constants.ts`. */
+  leadSources?: string[];
+  /** `Package.name` rows, for the `package` field's `<datalist>` suggestions. */
+  packages?: string[];
   action: (state: LeadFormState, formData: FormData) => Promise<LeadFormState>;
   submitLabel: string;
 }
@@ -58,16 +61,28 @@ export function LeadForm({
   salesPeople,
   areas = [],
   boothLocations = [],
+  leadSources = [],
+  packages = [],
   action,
   submitLabel,
 }: LeadFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_LEAD_FORM_STATE);
   const [phone, setPhone] = useState(lead?.phone ?? "");
-  const [source, setSource] = useState<LeadSource>(lead?.source ?? LEAD_SOURCE_ORDER[0]);
+  const [source, setSource] = useState<string>(lead?.source ?? leadSources[0] ?? "");
 
   const phoneDuplicate = usePhoneDuplicateCheck(phone, lead?.id);
-  const showBooth = source === "SALES_BOOTH";
+  const showBooth = source === SALES_BOOTH_SOURCE_NAME;
   const blockSubmit = phoneDuplicate.duplicate || isPending;
+  // An existing lead's saved source might no longer be in the current
+  // admin-managed list (renamed/deleted since) — matches the product
+  // decision that renames/deletes don't retroactively touch existing
+  // leads. Without this, the <select> below would silently fall back to
+  // whichever option happens to render first, changing the lead's source
+  // the moment the form is saved even if this field was never touched.
+  const sourceOptions =
+    lead && lead.source && !leadSources.includes(lead.source)
+      ? [lead.source, ...leadSources]
+      : leadSources;
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
@@ -168,8 +183,16 @@ export function LeadForm({
             name="package"
             defaultValue={lead?.package ?? ""}
             placeholder="যেমন: 20 Mbps"
+            list="package-list"
+            autoComplete="off"
             className={inputClass}
           />
+          {/* Suggestions only, same as area/boothLocation — package was always free text. */}
+          <datalist id="package-list">
+            {packages.map((pkg) => (
+              <option key={pkg} value={pkg} />
+            ))}
+          </datalist>
         </div>
         <div className={fieldClass}>
           <label className={labelClass} htmlFor="source">
@@ -179,15 +202,19 @@ export function LeadForm({
             id="source"
             name="source"
             value={source}
-            onChange={(event) => setSource(event.target.value as LeadSource)}
+            onChange={(event) => setSource(event.target.value)}
             className={inputClass}
           >
-            {LEAD_SOURCE_ORDER.map((value) => (
+            {sourceOptions.length === 0 ? <option value="">— কোনো source নেই —</option> : null}
+            {sourceOptions.map((value) => (
               <option key={value} value={value}>
-                {LEAD_SOURCE_LABELS[value]}
+                {value}
               </option>
             ))}
           </select>
+          {state.fieldErrors.source ? (
+            <p className={fieldErrorClass}>{state.fieldErrors.source}</p>
+          ) : null}
         </div>
       </div>
 

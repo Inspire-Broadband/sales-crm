@@ -3,7 +3,6 @@ import {
   ConnectionStatus,
   ConnectionType,
   Feature,
-  LeadSource,
   LeadStatus,
 } from "@/generated/prisma/enums";
 import { exportFullBackup, restoreFromBackup, type BackupDb } from "./json";
@@ -70,6 +69,8 @@ function createFakeBackupDb() {
   const permission = fakeModel<Record<string, unknown>>();
   const area = fakeModel<Record<string, unknown>>();
   const boothLocation = fakeModel<Record<string, unknown>>();
+  const leadSource = fakeModel<Record<string, unknown>>();
+  const packageModel = fakeModel<Record<string, unknown>>();
   const salesPerson = fakeModel<Record<string, unknown>>();
   const salesTarget = fakeModel<Record<string, unknown>>();
   const lead = fakeModel<Record<string, unknown>>();
@@ -82,6 +83,8 @@ function createFakeBackupDb() {
     permission,
     area,
     boothLocation,
+    leadSource,
+    package: packageModel,
     salesPerson,
     salesTarget,
     lead,
@@ -95,6 +98,8 @@ function createFakeBackupDb() {
     permission: permission.api,
     area: area.api,
     boothLocation: boothLocation.api,
+    leadSource: leadSource.api,
+    package: packageModel.api,
     salesPerson: salesPerson.api,
     salesTarget: salesTarget.api,
     lead: lead.api,
@@ -131,6 +136,8 @@ function seedFixture(models: ReturnType<typeof createFakeBackupDb>["models"]) {
   ]);
   models.area.seed([{ id: "area-1", name: "Gulshan" }]);
   models.boothLocation.seed([{ id: "booth-1", name: "Booth A" }]);
+  models.leadSource.seed([{ id: "source-1", name: "Walk-in" }]);
+  models.package.seed([{ id: "package-1", name: "20 Mbps" }]);
   models.salesPerson.seed([{ id: "sp-1", name: "Rahim", phone: "01711111111", createdAt: NOW }]);
   models.salesTarget.seed([
     { id: "target-1", salesPersonId: "sp-1", month: "2026-08", targetAmount: 100000 },
@@ -142,7 +149,7 @@ function seedFixture(models: ReturnType<typeof createFakeBackupDb>["models"]) {
       phone: "01712345678",
       area: "Gulshan",
       package: "20 Mbps",
-      source: LeadSource.WALK_IN,
+      source: "Walk-in",
       boothLocation: null,
       connectionType: ConnectionType.HOME,
       salesPersonId: "sp-1",
@@ -210,6 +217,8 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
     ]);
     expect(models.area.all()).toEqual([{ id: "area-1", name: "Gulshan" }]);
     expect(models.boothLocation.all()).toEqual([{ id: "booth-1", name: "Booth A" }]);
+    expect(models.leadSource.all()).toEqual([{ id: "source-1", name: "Walk-in" }]);
+    expect(models.package.all()).toEqual([{ id: "package-1", name: "20 Mbps" }]);
     expect(models.salesPerson.all()).toEqual([
       { id: "sp-1", name: "Rahim", phone: "01711111111", createdAt: NOW },
     ]);
@@ -310,6 +319,8 @@ describe("exportFullBackup / restoreFromBackup round trip", () => {
         permissions: [],
         areas: [],
         boothLocations: [],
+        leadSources: [],
+        packages: [],
         salesPeople: [],
         salesTargets: [],
         leads: [],

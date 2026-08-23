@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
+import { SALES_BOOTH_SOURCE_NAME } from "@/lib/leads/constants";
 import { leadSchema, PHONE_REGEX } from "./lead";
 
 const baseInput = {
   name: "Rahim Uddin",
   phone: "01712345678",
-  source: LeadSource.FACEBOOK,
+  source: "Facebook",
 };
 
 describe("PHONE_REGEX", () => {
@@ -73,16 +74,22 @@ describe("leadSchema — name", () => {
 });
 
 describe("leadSchema — source", () => {
-  it("accepts every LeadSource enum value", () => {
-    for (const source of Object.values(LeadSource)) {
-      if (source === LeadSource.SALES_BOOTH) continue; // needs boothLocation too, covered separately
-      const result = leadSchema.safeParse({ ...baseInput, source });
-      expect(result.success).toBe(true);
-    }
+  // source is admin-editable free text now (@/lib/leads/constants.ts's doc
+  // comment), not a fixed enum — any non-empty string is schema-valid; "is
+  // this one of the currently-configured options" is enforced by the
+  // <select> UI, not this schema (same as area/boothLocation).
+  it("accepts an arbitrary non-empty source string", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: "TikTok" });
+    expect(result.success).toBe(true);
   });
 
-  it("rejects a value outside the enum", () => {
-    const result = leadSchema.safeParse({ ...baseInput, source: "CARRIER_PIGEON" });
+  it("rejects an empty source", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: "" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a whitespace-only source", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: "   " });
     expect(result.success).toBe(false);
   });
 
@@ -95,8 +102,8 @@ describe("leadSchema — source", () => {
 });
 
 describe("leadSchema — boothLocation conditional requirement", () => {
-  it("requires boothLocation when source is SALES_BOOTH", () => {
-    const result = leadSchema.safeParse({ ...baseInput, source: LeadSource.SALES_BOOTH });
+  it("requires boothLocation when source is exactly the SALES_BOOTH_SOURCE_NAME text", () => {
+    const result = leadSchema.safeParse({ ...baseInput, source: SALES_BOOTH_SOURCE_NAME });
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(result.error.issues.some((issue) => issue.path[0] === "boothLocation")).toBe(true);
@@ -106,16 +113,16 @@ describe("leadSchema — boothLocation conditional requirement", () => {
   it("also requires boothLocation when it's provided but blank", () => {
     const result = leadSchema.safeParse({
       ...baseInput,
-      source: LeadSource.SALES_BOOTH,
+      source: SALES_BOOTH_SOURCE_NAME,
       boothLocation: "   ",
     });
     expect(result.success).toBe(false);
   });
 
-  it("accepts SALES_BOOTH when boothLocation is provided", () => {
+  it("accepts the Sales Booth source when boothLocation is provided", () => {
     const result = leadSchema.safeParse({
       ...baseInput,
-      source: LeadSource.SALES_BOOTH,
+      source: SALES_BOOTH_SOURCE_NAME,
       boothLocation: "Mirpur 10 Booth",
     });
     expect(result.success).toBe(true);
@@ -125,14 +132,14 @@ describe("leadSchema — boothLocation conditional requirement", () => {
   });
 
   it("does not require boothLocation for any other source", () => {
-    const result = leadSchema.safeParse({ ...baseInput, source: LeadSource.WALK_IN });
+    const result = leadSchema.safeParse({ ...baseInput, source: "Walk-in" });
     expect(result.success).toBe(true);
   });
 
-  it("allows boothLocation to be set even when source isn't SALES_BOOTH (just not required)", () => {
+  it("allows boothLocation to be set even when source isn't Sales Booth (just not required)", () => {
     const result = leadSchema.safeParse({
       ...baseInput,
-      source: LeadSource.WALK_IN,
+      source: "Walk-in",
       boothLocation: "Some Booth",
     });
     expect(result.success).toBe(true);

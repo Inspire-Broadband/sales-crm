@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
-import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
-import { CONNECTION_TYPE_LABELS, LEAD_SOURCE_ORDER, LEAD_STATUS_ORDER } from "@/lib/leads/constants";
+import { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
+import { listLeadSourceNames } from "@/lib/admin/areas/queries";
+import { CONNECTION_TYPE_LABELS, LEAD_STATUS_ORDER } from "@/lib/leads/constants";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
 import { todayAsDateInputValue } from "@/lib/format";
 import { computeSpMetricsRange, type SpMetricsForRange } from "@/lib/reporting/achievement";
@@ -33,7 +34,8 @@ export interface ReportFilters {
   from?: Date;
   to?: Date;
   salesPersonId?: string;
-  leadSource?: LeadSource;
+  /** A `LeadSource.name` string (was a fixed enum) — see `@/lib/leads/constants.ts`'s doc comment. */
+  leadSource?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -343,7 +345,7 @@ export async function getLeadVolumeRows(
     LEFT JOIN "SalesPerson" sp ON sp.id = l."salesPersonId"
     WHERE 1=1
       ${scoped.salesPersonId ? Prisma.sql`AND l."salesPersonId" = ${scoped.salesPersonId}` : Prisma.empty}
-      ${filters.leadSource ? Prisma.sql`AND l."source" = ${filters.leadSource}::"LeadSource"` : Prisma.empty}
+      ${filters.leadSource ? Prisma.sql`AND l."source" = ${filters.leadSource}` : Prisma.empty}
       ${entryDate?.gte ? Prisma.sql`AND l."entryDate" >= ${entryDate.gte}` : Prisma.empty}
       ${entryDate?.lte ? Prisma.sql`AND l."entryDate" <= ${entryDate.lte}` : Prisma.empty}
     GROUP BY "period", l."salesPersonId", sp.name
@@ -527,32 +529,60 @@ export async function getSalesPersonBreakdown(
 // ---------------------------------------------------------------------------
 
 export interface LeadSourceBreakdownRow {
-  source: LeadSource;
+  source: string;
   totalLeads: number;
   won: number;
   lost: number;
   achieved: number;
 }
 
-/** Leads/Won/Lost/Achieved per `LeadSource`, all 8 sources always present (zeros for one with no matching leads). */
+/**
+ * Leads/Won/Lost/Achieved per Lead source. `source` used to be a fixed
+ * 8-member enum, so this pre-seeded a `Map` from that hardcoded list; now
+ * that sources are admin-editable (`@/lib/leads/constants.ts`'s doc
+ * comment), the row set is the UNION of (a) every currently-configured
+ * `LeadSource` name (so a source with zero leads so far still shows a
+ * zero-row, matching the old "all N always present" guarantee) and (b)
+ * every DISTINCT source value actually present on a scoped Lead in this
+ * filter — necessary because an admin can rename/delete a source (Product
+ * decision: existing leads keep their original text, see
+ * `deleteLeadSource`'s doc comment), and a report must never silently drop
+ * a lead's historical data just because its source is no longer in the
+ * active list. Configured sources sort first (in their configured order),
+ * any source that's historical-only sorts after, alphabetically.
+ */
 export async function getLeadSourceBreakdown(
   ctx: UserContext,
   filters: ReportFilters = {},
 ): Promise<LeadSourceBreakdownRow[]> {
-  const grouped = await prisma.lead.groupBy({
-    by: ["source", "status"],
-    where: leadWhere(ctx, filters),
-    _count: { _all: true },
-    _sum: { value: true },
+  const [grouped, configuredSources] = await Promise.all([
+    prisma.lead.groupBy({
+      by: ["source", "status"],
+      where: leadWhere(ctx, filters),
+      _count: { _all: true },
+      _sum: { value: true },
+    }),
+    listLeadSourceNames(),
+  ]);
+
+  const allSources = new Set(configuredSources);
+  for (const row of grouped) allSources.add(row.source);
+
+  const orderedSources = [...allSources].sort((a, b) => {
+    const indexA = configuredSources.indexOf(a);
+    const indexB = configuredSources.indexOf(b);
+    if (indexA !== -1 && indexB !== -1) return indexA - indexB;
+    if (indexA !== -1) return -1;
+    if (indexB !== -1) return 1;
+    return a.localeCompare(b);
   });
 
-  const bySource = new Map<LeadSource, LeadSourceBreakdownRow>(
-    LEAD_SOURCE_ORDER.map((source) => [source, { source, totalLeads: 0, won: 0, lost: 0, achieved: 0 }]),
+  const bySource = new Map<string, LeadSourceBreakdownRow>(
+    orderedSources.map((source) => [source, { source, totalLeads: 0, won: 0, lost: 0, achieved: 0 }]),
   );
 
   for (const row of grouped) {
-    const entry = bySource.get(row.source);
-    if (!entry) continue; // Every LeadSource is pre-seeded above; a groupBy row always matches one.
+    const entry = bySource.get(row.source)!; // every grouped row's source is in allSources by construction above
     entry.totalLeads += row._count._all;
     if (row.status === LeadStatus.WON) {
       entry.won += row._count._all;
@@ -562,7 +592,7 @@ export async function getLeadSourceBreakdown(
     }
   }
 
-  return LEAD_SOURCE_ORDER.map((source) => bySource.get(source)!);
+  return orderedSources.map((source) => bySource.get(source)!);
 }
 
 // ---------------------------------------------------------------------------

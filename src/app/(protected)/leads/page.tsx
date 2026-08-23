@@ -6,7 +6,7 @@ import { DataTable, type DataTableRow } from "@/components/ui/data-table";
 import { PageHeader, PageShell } from "@/components/ui/layout";
 import { PlusIcon } from "@/components/ui/icons";
 import { LeadStatusBadge } from "@/components/ui/status-badge";
-import { LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/leads/constants";
+import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/leads/constants";
 import { countScopedLeadsByStatus, listScopedLeads } from "@/lib/leads/queries";
 import { formatDate, formatMoney, toDateInputValue } from "@/lib/format";
 import { hasPermission, requirePermissionOrRedirect } from "@/lib/permissions";
@@ -65,7 +65,7 @@ export default async function LeadsPage({
     sortValues: [
       lead.name,
       lead.area ?? "",
-      LEAD_SOURCE_LABELS[lead.source],
+      lead.source,
       lead.salesPerson?.name ?? "",
       // Sort by pipeline order, not alphabetically — "New, Contacted,
       // Interested, ..." is the meaningful ordering for a status column.
@@ -85,7 +85,7 @@ export default async function LeadsPage({
         <div className="text-xs text-muted">{lead.package || ""}</div>
       </div>,
       <span key="s" className="text-ink">
-        {LEAD_SOURCE_LABELS[lead.source]}
+        {lead.source}
       </span>,
       <span key="sp" className="text-ink">
         {lead.salesPerson?.name ?? "—"}

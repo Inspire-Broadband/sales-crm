@@ -1,32 +1,23 @@
-import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
 
 /**
- * Display labels lifted verbatim from the prototype's `SOURCES`/`STATUS`/
- * `CONN_TYPES` arrays (`reference/inspire-broadband-crm.html`) — these were
- * already English in the prototype, so they stay English here per the
- * "match the prototype's existing choice per string" bilingual rule.
+ * `Lead.source` used to be a fixed `LeadSource` enum (8 members); it's now
+ * free text sourced from the admin-editable `LeadSource` reference-list
+ * table (`prisma/schema.prisma`, `@/lib/admin/areas/queries`'s
+ * `listLeadSourceNames`), the same pattern as `Area`/`BoothLocation`. The
+ * stored value IS the display text directly now — there is no separate
+ * label map to keep in sync, which is why `LEAD_SOURCE_LABELS`/
+ * `LEAD_SOURCE_ORDER` (the old enum-keyed maps) no longer exist here.
+ *
+ * One piece of the old enum's behavior IS still hard-coded, by explicit
+ * product decision: the Lead form's "Sales Booth Location" field appears
+ * only when `source` is exactly this literal text — not driven by any flag
+ * on the `LeadSource` table, so renaming/removing this exact source in the
+ * admin panel silently stops that field from appearing anywhere. Centralized
+ * here (not repeated as a raw string in `lead-form.tsx`/`leads/actions.ts`/
+ * `validation/lead.ts`) so all four call sites can't drift from each other.
  */
-export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
-  [LeadSource.FACEBOOK]: "Facebook",
-  [LeadSource.REFERRAL]: "Referral",
-  [LeadSource.WALK_IN]: "Walk-in",
-  [LeadSource.PHONE_CALL]: "Phone Call",
-  [LeadSource.WEBSITE]: "Website",
-  [LeadSource.VISIT]: "Visit",
-  [LeadSource.SALES_BOOTH]: "Sales Booth",
-  [LeadSource.OTHER]: "Other",
-};
-
-export const LEAD_SOURCE_ORDER: LeadSource[] = [
-  LeadSource.FACEBOOK,
-  LeadSource.REFERRAL,
-  LeadSource.WALK_IN,
-  LeadSource.PHONE_CALL,
-  LeadSource.WEBSITE,
-  LeadSource.VISIT,
-  LeadSource.SALES_BOOTH,
-  LeadSource.OTHER,
-];
+export const SALES_BOOTH_SOURCE_NAME = "Sales Booth";
 
 export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
   [LeadStatus.NEW]: "New",

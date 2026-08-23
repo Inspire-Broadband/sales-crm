@@ -3,7 +3,7 @@
 // as `src/lib/scope.integration.test.ts` / `src/lib/roles/queries.integration.test.ts`.
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { contextForRole, ROLE_NAMES } from "@/lib/test-helpers/user-context";
 import {
@@ -56,35 +56,35 @@ describe("reports.ts — real Postgres, fixture dataset", () => {
       // Alpha: 5 leads — 1 NEW, 1 CONTACTED, 2 WON (15000 + 8000), 1 LOST.
       prisma.lead.create({
         data: {
-          name: "T11 A1", phone: "01911100001", source: LeadSource.FACEBOOK, area: "Mirpur",
+          name: "T11 A1", phone: "01911100001", source: "Facebook", area: "Mirpur",
           connectionType: ConnectionType.HOME, salesPersonId: alpha.id, status: LeadStatus.NEW,
           entryDate: day("01"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 A2", phone: "01911100002", source: LeadSource.REFERRAL, area: "Dhanmondi",
+          name: "T11 A2", phone: "01911100002", source: "Referral", area: "Dhanmondi",
           connectionType: ConnectionType.HOME, salesPersonId: alpha.id, status: LeadStatus.CONTACTED,
           entryDate: day("01"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 A3", phone: "01911100003", source: LeadSource.FACEBOOK, area: "Mirpur",
+          name: "T11 A3", phone: "01911100003", source: "Facebook", area: "Mirpur",
           connectionType: ConnectionType.CORPORATE, salesPersonId: alpha.id, status: LeadStatus.WON,
           value: 15000, entryDate: day("02"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 A4", phone: "01911100004", source: LeadSource.WALK_IN, area: "Mirpur",
+          name: "T11 A4", phone: "01911100004", source: "Walk-in", area: "Mirpur",
           connectionType: ConnectionType.HOME, salesPersonId: alpha.id, status: LeadStatus.WON,
           value: 8000, entryDate: day("03"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 A5", phone: "01911100005", source: LeadSource.REFERRAL, area: "Dhanmondi",
+          name: "T11 A5", phone: "01911100005", source: "Referral", area: "Dhanmondi",
           connectionType: ConnectionType.HOME, salesPersonId: alpha.id, status: LeadStatus.LOST,
           entryDate: day("03"),
         },
@@ -92,21 +92,21 @@ describe("reports.ts — real Postgres, fixture dataset", () => {
       // Beta: 3 leads — 1 NEW, 1 WON (20000), 1 LOST.
       prisma.lead.create({
         data: {
-          name: "T11 B1", phone: "01911100006", source: LeadSource.WEBSITE, area: "Mohammadpur",
+          name: "T11 B1", phone: "01911100006", source: "Website", area: "Mohammadpur",
           connectionType: ConnectionType.HOME, salesPersonId: beta.id, status: LeadStatus.NEW,
           entryDate: day("01"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 B2", phone: "01911100007", source: LeadSource.WEBSITE, area: "Mohammadpur",
+          name: "T11 B2", phone: "01911100007", source: "Website", area: "Mohammadpur",
           connectionType: ConnectionType.CORPORATE, salesPersonId: beta.id, status: LeadStatus.WON,
           value: 20000, entryDate: day("02"),
         },
       }),
       prisma.lead.create({
         data: {
-          name: "T11 B3", phone: "01911100008", source: LeadSource.VISIT, area: "Mohammadpur",
+          name: "T11 B3", phone: "01911100008", source: "Visit", area: "Mohammadpur",
           connectionType: ConnectionType.HOME, salesPersonId: beta.id, status: LeadStatus.LOST,
           entryDate: day("04"),
         },
@@ -312,11 +312,11 @@ describe("reports.ts — real Postgres, fixture dataset", () => {
         getLeadSourceBreakdown(admin(), filters),
         getLeadKpis(admin(), filters),
       ]);
-      expect(breakdown).toHaveLength(8); // all LeadSource values always present
+      expect(breakdown).toHaveLength(8); // all 8 default-seeded LeadSource values always present
       const sumOfTotals = breakdown.reduce((sum, row) => sum + row.totalLeads, 0);
       expect(sumOfTotals).toBe(kpis.totalLeads);
 
-      const facebook = breakdown.find((r) => r.source === LeadSource.FACEBOOK);
+      const facebook = breakdown.find((r) => r.source === "Facebook");
       expect(facebook?.totalLeads).toBe(2); // A1, A3
       expect(facebook?.won).toBe(1); // A3
       expect(facebook?.achieved).toBe(15000);

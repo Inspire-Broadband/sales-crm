@@ -27,6 +27,8 @@ export interface CustomerFormValues {
 interface CustomerFormProps {
   customer?: CustomerFormValues;
   salesPeople: { id: string; name: string }[];
+  /** `Package.name` rows (`@/lib/admin/areas/queries`), for the `package` field's `<datalist>` suggestions — same suggestion-only pattern as the Lead form's `package` field. */
+  packages?: string[];
   action: (state: CustomerFormState, formData: FormData) => Promise<CustomerFormState>;
   submitLabel: string;
 }
@@ -39,7 +41,13 @@ interface CustomerFormProps {
  */
 const fieldClass = "flex flex-col gap-1.5";
 
-export function CustomerForm({ customer, salesPeople, action, submitLabel }: CustomerFormProps) {
+export function CustomerForm({
+  customer,
+  salesPeople,
+  packages = [],
+  action,
+  submitLabel,
+}: CustomerFormProps) {
   const [state, formAction, isPending] = useActionState(action, INITIAL_CUSTOMER_FORM_STATE);
 
   return (
@@ -104,8 +112,15 @@ export function CustomerForm({ customer, salesPeople, action, submitLabel }: Cus
             name="package"
             defaultValue={customer?.package ?? ""}
             placeholder="যেমন: 20 Mbps"
+            list="package-list"
+            autoComplete="off"
             className={inputClass}
           />
+          <datalist id="package-list">
+            {packages.map((pkg) => (
+              <option key={pkg} value={pkg} />
+            ))}
+          </datalist>
         </div>
         <div className={fieldClass}>
           <label className={labelClass} htmlFor="bill">

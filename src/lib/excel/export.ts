@@ -1,8 +1,8 @@
 import ExcelJS from "exceljs";
-import type { ConnectionStatus, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import type { ConnectionStatus, LeadStatus } from "@/generated/prisma/enums";
 import { toDateInputValue } from "@/lib/format";
 import { CONNECTION_STATUS_LABELS } from "@/lib/customers/constants";
-import { LEAD_SOURCE_LABELS, LEAD_STATUS_LABELS } from "@/lib/leads/constants";
+import { LEAD_STATUS_LABELS } from "@/lib/leads/constants";
 import { prisma } from "@/lib/prisma";
 import { computeSpMetrics, monthKeyUTC } from "@/lib/reporting/achievement";
 import { getScopedWhere, type UserContext } from "@/lib/scope";
@@ -42,7 +42,7 @@ export interface LeadForExport {
   phone: string;
   area: string | null;
   package: string | null;
-  source: LeadSource;
+  source: string;
   salesPerson: { name: string } | null;
   status: LeadStatus;
   followUpDate: Date | null;
@@ -148,7 +148,7 @@ export function leadToSheetRow(lead: LeadForExport): LeadSheetRow {
     Phone: lead.phone,
     Area: lead.area ?? "",
     Package: lead.package ?? "",
-    "Lead Source": LEAD_SOURCE_LABELS[lead.source],
+    "Lead Source": lead.source,
     "Sales Person": salesPersonName(lead.salesPerson),
     Status: LEAD_STATUS_LABELS[lead.status],
     "Follow-up Date": toDateInputValue(lead.followUpDate),

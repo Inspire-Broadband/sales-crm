@@ -3,7 +3,6 @@
 // `src/lib/scope.integration.test.ts`'s same import for the same reason.
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LeadSource } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { contextForRole, ROLE_NAMES } from "@/lib/test-helpers/user-context";
 import { searchScoped } from "./queries";
@@ -36,7 +35,7 @@ describe("searchScoped — includeLeads / includeCustomers (Important finding 7)
       data: {
         name: `${uniqueToken} Lead`,
         phone: "01711111111",
-        source: LeadSource.WALK_IN,
+        source: "Walk-in",
         entryDate: new Date("2026-01-01"),
       },
     });

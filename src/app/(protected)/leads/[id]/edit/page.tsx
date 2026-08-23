@@ -1,6 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
-import { listAreaNames, listBoothLocationNames } from "@/lib/admin/areas/queries";
+import {
+  listAreaNames,
+  listBoothLocationNames,
+  listLeadSourceNames,
+  listPackageNames,
+} from "@/lib/admin/areas/queries";
 import { getScopedLeadById, listScopedSalesPeople } from "@/lib/leads/queries";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
@@ -23,11 +28,13 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
   requirePermissionOrRedirect(ctx, Feature.LEADS, "write");
 
   const { id } = await params;
-  const [lead, salesPeople, areas, boothLocations] = await Promise.all([
+  const [lead, salesPeople, areas, boothLocations, leadSources, packages] = await Promise.all([
     getScopedLeadById(ctx, id),
     listScopedSalesPeople(ctx),
     listAreaNames(),
     listBoothLocationNames(),
+    listLeadSourceNames(),
+    listPackageNames(),
   ]);
 
   // Not found, or found but outside ctx's scope — getScopedLeadById already
@@ -46,6 +53,8 @@ export default async function EditLeadPage({ params }: { params: Promise<{ id: s
         salesPeople={salesPeople}
         areas={areas}
         boothLocations={boothLocations}
+        leadSources={leadSources}
+        packages={packages}
         submitLabel="আপডেট করুন"
       />
       <Link

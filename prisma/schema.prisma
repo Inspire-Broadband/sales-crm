@@ -32,17 +32,6 @@ enum LeadStatus {
   LOST
 }
 
-enum LeadSource {
-  FACEBOOK
-  REFERRAL
-  WALK_IN
-  PHONE_CALL
-  WEBSITE
-  VISIT
-  SALES_BOOTH
-  OTHER
-}
-
 enum ConnectionType {
   CORPORATE
   HOME
@@ -113,7 +102,7 @@ model Lead {
   phone           String           @unique
   area            String?
   package         String?
-  source          LeadSource
+  source          String
   boothLocation   String?
   connectionType  ConnectionType   @default(HOME)
   salesPersonId   String?
@@ -169,6 +158,23 @@ model Area {
 }
 
 model BoothLocation {
+  id   String @id @default(cuid())
+  name String @unique
+}
+
+/// Admin-editable Lead Source options (Lead.source stores the chosen row's
+/// `name` directly, as plain text — no foreign key, matching Area/
+/// BoothLocation's pattern: a rename/delete here only affects new leads
+/// going forward, existing leads keep whatever text they were saved with.
+model LeadSource {
+  id   String @id @default(cuid())
+  name String @unique
+}
+
+/// Admin-editable Package suggestions (Lead.package/Customer.package were
+/// always plain free text — this just adds a suggestion list, exactly like
+/// Area, not a constraint).
+model Package {
   id   String @id @default(cuid())
   name String @unique
 }

@@ -2,7 +2,6 @@
 // and a reachable Postgres (`DATABASE_URL`).
 import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LeadSource } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { contextForRole, ROLE_NAMES } from "@/lib/test-helpers/user-context";
 import { buildExcelWorkbook } from "./export";
@@ -33,7 +32,7 @@ describe("buildExcelWorkbook (real Prisma, scoped)", () => {
       data: {
         name: "Task12 IT — A Lead",
         phone: "01900000401",
-        source: LeadSource.OTHER,
+        source: "Other",
         salesPersonId: salesPersonA.id,
         entryDate: today,
       },
@@ -42,7 +41,7 @@ describe("buildExcelWorkbook (real Prisma, scoped)", () => {
       data: {
         name: "Task12 IT — B Lead",
         phone: "01900000402",
-        source: LeadSource.OTHER,
+        source: "Other",
         salesPersonId: salesPersonB.id,
         entryDate: today,
       },

@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
-import { PrismaClient } from "../src/generated/prisma/client";
+import { Prisma, PrismaClient } from "../src/generated/prisma/client";
 import { buildRoleDefinitions, ROLE_NAMES } from "./seed-data";
 
 const ADMIN_SEED_PASSWORD = "admin123";
@@ -68,6 +68,66 @@ export async function seedRolesAndPermissions() {
   }
 }
 
+/**
+ * `LeadSource` is a required field on `Lead` with no default — a fresh
+ * database whose `LeadSource` reference table starts empty (like `Area`/
+ * `BoothLocation` legitimately do) would leave the Lead form's Source
+ * dropdown with zero options, making it impossible to create a Lead at
+ * all. So, unlike Areas/Booths, this reference list gets real starting
+ * defaults: the same 8 sources the app shipped with when `LeadSource` was
+ * still a fixed enum (see `git log` on `prisma/schema.prisma` for that
+ * history) — an admin can rename/remove/add to these freely afterward via
+ * Administration → Areas, same as any other reference list.
+ *
+ * `Package` is optional on both `Lead`/`Customer`, so an empty list there
+ * wouldn't block anything — but a handful of sensible starting suggestions
+ * (matching the prototype's original suggested sizes) is a nicer
+ * out-of-the-box experience than a blank admin panel.
+ *
+ * Both use `create`-if-missing (via `@unique` + a swallowed P2002, same
+ * pattern as `addLeadSource`/`addPackage` in
+ * `src/app/(protected)/admin/areas/actions.ts`) rather than an upsert with
+ * a real `update:` clause — so re-running this on every container
+ * restart never resets a name an admin has since edited, and never
+ * resurrects one they deliberately deleted.
+ */
+const DEFAULT_LEAD_SOURCES = [
+  "Facebook",
+  "Referral",
+  "Walk-in",
+  "Phone Call",
+  "Website",
+  "Visit",
+  "Sales Booth",
+  "Other",
+];
+
+const DEFAULT_PACKAGES = ["20 Mbps", "30 Mbps", "50 Mbps", "100 Mbps", "200 Mbps"];
+
+function isUniqueNameViolation(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+}
+
+export async function seedReferenceDefaults() {
+  for (const name of DEFAULT_LEAD_SOURCES) {
+    try {
+      await prisma.leadSource.create({ data: { name } });
+    } catch (error) {
+      if (!isUniqueNameViolation(error)) throw error;
+    }
+  }
+  console.log(`  LeadSource: ${DEFAULT_LEAD_SOURCES.length} default(s) ensured`);
+
+  for (const name of DEFAULT_PACKAGES) {
+    try {
+      await prisma.package.create({ data: { name } });
+    } catch (error) {
+      if (!isUniqueNameViolation(error)) throw error;
+    }
+  }
+  console.log(`  Package: ${DEFAULT_PACKAGES.length} default(s) ensured`);
+}
+
 export async function seedAdminUser() {
   const adminRole = await prisma.role.findUniqueOrThrow({
     where: { name: ROLE_NAMES.ADMIN },
@@ -117,6 +177,9 @@ export async function main() {
 
   console.log("Seeding admin user...");
   await seedAdminUser();
+
+  console.log("Seeding reference-list defaults...");
+  await seedReferenceDefaults();
 
   console.log("Seed complete.");
 }

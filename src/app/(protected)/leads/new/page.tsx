@@ -1,6 +1,11 @@
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
-import { listAreaNames, listBoothLocationNames } from "@/lib/admin/areas/queries";
+import {
+  listAreaNames,
+  listBoothLocationNames,
+  listLeadSourceNames,
+  listPackageNames,
+} from "@/lib/admin/areas/queries";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
@@ -22,10 +27,12 @@ export default async function NewLeadPage() {
   // these users; this closes the typed-URL path to the same form.
   requirePermissionOrRedirect(ctx, Feature.LEADS, "write");
 
-  const [salesPeople, areas, boothLocations] = await Promise.all([
+  const [salesPeople, areas, boothLocations, leadSources, packages] = await Promise.all([
     listScopedSalesPeople(ctx),
     listAreaNames(),
     listBoothLocationNames(),
+    listLeadSourceNames(),
+    listPackageNames(),
   ]);
 
   return (
@@ -36,6 +43,8 @@ export default async function NewLeadPage() {
         salesPeople={salesPeople}
         areas={areas}
         boothLocations={boothLocations}
+        leadSources={leadSources}
+        packages={packages}
         submitLabel="যোগ করুন"
       />
       <Link

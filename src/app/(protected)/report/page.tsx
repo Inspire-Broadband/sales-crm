@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
-import { ConnectionType, Feature, type LeadSource } from "@/generated/prisma/enums";
+import { ConnectionType, Feature } from "@/generated/prisma/enums";
+import { listLeadSourceNames } from "@/lib/admin/areas/queries";
 import { KpiCard } from "@/components/ui/kpi-card";
 import { EmptyState, PageHeader, PageShell, Panel } from "@/components/ui/layout";
 import { formatMoney } from "@/lib/format";
-import { LEAD_SOURCE_LABELS, LEAD_SOURCE_ORDER } from "@/lib/leads/constants";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
 import {
@@ -40,10 +40,6 @@ function toDateParam(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function isLeadSource(value: string): value is LeadSource {
-  return (LEAD_SOURCE_ORDER as string[]).includes(value);
-}
-
 /**
  * Task 11 item 10: filter controls (SalesPerson / Lead source / From-To
  * date / "all-time" quick button) plus every breakdown panel from item 1-8
@@ -71,7 +67,10 @@ export default async function ReportPage({
 
   const params = await searchParams;
 
-  const salesPeople = await listScopedSalesPeople(ctx);
+  const [salesPeople, leadSourceNames] = await Promise.all([
+    listScopedSalesPeople(ctx),
+    listLeadSourceNames(),
+  ]);
 
   const allTime = await getAllTimeRange(ctx);
   const from = parseDateParam(params.from) ?? allTime.from;
@@ -88,7 +87,10 @@ export default async function ReportPage({
   // is only "the SalesPerson the *unlinked* Admin/Manager picked", never a
   // way for a scoped user to widen their own view.
   const salesPersonId = params.sp && params.sp !== "all" ? params.sp : undefined;
-  const leadSource = params.source && isLeadSource(params.source) ? params.source : undefined;
+  // No longer validated against a fixed enum (sources are admin-editable
+  // now) — an unrecognized/stale value just matches zero Lead rows, same
+  // as any other filter with no matches; not a crash risk.
+  const leadSource = params.source && params.source !== "all" ? params.source.trim() : undefined;
 
   const filters: ReportQueryFilters = { from, to, salesPersonId, leadSource };
 
@@ -153,10 +155,7 @@ export default async function ReportPage({
         values={filterValues}
         salesPersonOptions={ctx.linkedSalesPersonId ? null : salesPeople}
         scopedName={ctx.linkedSalesPersonId ? (salesPeople[0]?.name ?? null) : null}
-        sourceOptions={LEAD_SOURCE_ORDER.map((source) => ({
-          value: source,
-          label: LEAD_SOURCE_LABELS[source],
-        }))}
+        sourceOptions={leadSourceNames.map((source) => ({ value: source, label: source }))}
         allTimeFrom={toDateParam(allTime.from)}
         allTimeTo={toDateParam(allTime.to)}
       />
@@ -305,7 +304,7 @@ export default async function ReportPage({
               {sourceBreakdown.map((row) => (
                 <tr key={row.source} className="border-b border-line last:border-0">
                   <td className="px-3 py-2 font-medium text-ink">
-                    {LEAD_SOURCE_LABELS[row.source]}
+                    {row.source}
                   </td>
                   <td className="px-3 py-2 text-ink">{row.totalLeads}</td>
                   <td className="px-3 py-2 text-ink">{row.won}</td>

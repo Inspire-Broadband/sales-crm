@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { ConnectionType, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { ConnectionType, LeadStatus } from "@/generated/prisma/enums";
+import { SALES_BOOTH_SOURCE_NAME } from "@/lib/leads/constants";
 
 /**
  * 11 digits total, must start with `0` — matches the prototype's phone rule
@@ -70,7 +71,14 @@ export const leadSchema = z
     phone: z.string().trim().regex(PHONE_REGEX, PHONE_ERROR_MESSAGE),
     area: optionalTrimmedString(),
     package: optionalTrimmedString(),
-    source: z.enum(LeadSource, { error: "Lead source বাছাই করুন" }),
+    // Was a fixed LeadSource enum; now free text sourced from the
+    // admin-editable LeadSource reference list (see
+    // @/lib/leads/constants.ts's doc comment) — just required-non-empty
+    // here, the same way area/package are validated, since "is this one of
+    // the currently-configured options" is a UI-level (<select>) concern,
+    // not something this schema enforces (matches how boothLocation/area
+    // aren't checked against the Area/BoothLocation tables either).
+    source: z.string().trim().min(1, "Lead source বাছাই করুন"),
     boothLocation: optionalTrimmedString(),
     connectionType: z.enum(ConnectionType).default(ConnectionType.HOME),
     salesPersonId: optionalTrimmedString(),
@@ -85,7 +93,7 @@ export const leadSchema = z
     notes: optionalTrimmedString(),
   })
   .superRefine((data, ctx) => {
-    if (data.source === LeadSource.SALES_BOOTH && !data.boothLocation) {
+    if (data.source === SALES_BOOTH_SOURCE_NAME && !data.boothLocation) {
       ctx.addIssue({
         code: "custom",
         path: ["boothLocation"],

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { Feature } from "@/generated/prisma/enums";
+import { listPackageNames } from "@/lib/admin/areas/queries";
 import { listScopedSalesPeople } from "@/lib/leads/queries";
 import { requirePermissionOrRedirect } from "@/lib/permissions";
 import { getCurrentUserContext } from "@/lib/scope";
@@ -21,12 +22,20 @@ export default async function NewCustomerPage() {
   // these users; this closes the typed-URL path to the same form.
   requirePermissionOrRedirect(ctx, Feature.CUSTOMERS, "write");
 
-  const salesPeople = await listScopedSalesPeople(ctx);
+  const [salesPeople, packages] = await Promise.all([
+    listScopedSalesPeople(ctx),
+    listPackageNames(),
+  ]);
 
   return (
     <PageShell className="mx-auto w-full max-w-2xl">
       <PageHeader title="নতুন Customer যোগ করুন" />
-      <CustomerForm action={createCustomer} salesPeople={salesPeople} submitLabel="যোগ করুন" />
+      <CustomerForm
+        action={createCustomer}
+        salesPeople={salesPeople}
+        packages={packages}
+        submitLabel="যোগ করুন"
+      />
       <Link
         href="/customers"
         className="self-start text-xs font-semibold text-signal-dark hover:underline"

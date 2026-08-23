@@ -1,7 +1,8 @@
 "use server";
 
-import { Feature, LeadSource, LeadStatus } from "@/generated/prisma/enums";
+import { Feature, LeadStatus } from "@/generated/prisma/enums";
 import { convertLeadToCustomerIfWon } from "@/lib/customers/convert-lead-to-customer";
+import { SALES_BOOTH_SOURCE_NAME } from "@/lib/leads/constants";
 import { isUniquePhoneViolation } from "@/lib/leads/prisma-errors";
 import { ForbiddenError, requirePermission } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
@@ -92,7 +93,7 @@ export async function createLead(
         area: data.area ?? null,
         package: data.package ?? null,
         source: data.source,
-        boothLocation: data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
+        boothLocation: data.source === SALES_BOOTH_SOURCE_NAME ? (data.boothLocation ?? null) : null,
         connectionType: data.connectionType,
         salesPersonId: resolveSalesPersonId(ctx, data.salesPersonId),
         status: data.status,
@@ -169,7 +170,7 @@ export async function updateLead(
           package: data.package ?? null,
           source: data.source,
           boothLocation:
-            data.source === LeadSource.SALES_BOOTH ? (data.boothLocation ?? null) : null,
+            data.source === SALES_BOOTH_SOURCE_NAME ? (data.boothLocation ?? null) : null,
           connectionType: data.connectionType,
           salesPersonId,
           status: data.status,
